@@ -39,7 +39,15 @@ export async function notify(opts: { manual?: boolean; deadline?: number } = {})
   if (!channels.length) return { sent: 0, matched: null, noChannel: true };
   const settings = await settingsRepo.get();
   let error: string | undefined;
-  const profile = await aiProfile(settings).catch((failure: unknown) => ((error = message(failure)), null));
+  let lookupFailed = false;
+  const profile = await aiProfile(settings).catch((failure: unknown) => {
+    error = message(failure);
+    lookupFailed = true;
+    return null;
+  });
+  // the AI filter is on even when the profile couldn't be read: the offers are then unchecked, not
+  // all sent as if there were no filter
+  const filtering = profile !== null || lookupFailed;
   let verdicts = new Map<string, Verdict>();
   if (profile) {
     try {
@@ -58,7 +66,7 @@ export async function notify(opts: { manual?: boolean; deadline?: number } = {})
   if (muted && !opts.manual) return { sent: 0, matched: null, ...(error ? { error } : {}) };
 
   const waited = (row: QueuedAt) => Date.now() - Date.parse(row.queuedAt) > UNCHECKED_AFTER_MS;
-  const ready = queued.filter((row) => !profile || !row.jobId || verdicts.has(row.jobId) || waited(row));
+  const ready = queued.filter((row) => !filtering || !row.jobId || verdicts.has(row.jobId) || waited(row));
   // nothing decided yet (e.g. OpenAI is down): no "0 matched" in the log, just the error
   if (!ready.length) return { sent: 0, matched: null, ...(error ? { error } : {}) };
   const claimed = await queueRepo.claim(ready); // only the ones no other sender took meanwhile
@@ -68,7 +76,7 @@ export async function notify(opts: { manual?: boolean; deadline?: number } = {})
   const unchecked: QueuedAt[] = [];
   for (const row of claimed) {
     const verdict = profile && row.jobId ? verdicts.get(row.jobId) : undefined;
-    if (!profile) matched.push(row);
+    if (!filtering) matched.push(row);
     else if (!verdict) unchecked.push(row);
     // a match under the notifications' minimum fit is counted with the others, not listed
     else if (verdict.match && verdict.score >= settings.notifyMinFit)
@@ -79,7 +87,8 @@ export async function notify(opts: { manual?: boolean; deadline?: number } = {})
     matched,
     unmatched,
     unchecked,
-    profile: profile?.name ?? null,
+    // its name isn't known when it couldn't be read, but then nothing matched, so it's never shown
+    profile: filtering ? (profile?.name ?? 'AI profile') : null,
     held: Boolean(opts.manual && muted),
   });
   // what no channel got to you goes back into the queue with its own time, so it's tried again
@@ -97,7 +106,7 @@ export async function notify(opts: { manual?: boolean; deadline?: number } = {})
   const failure = partly ? error : (sendError ?? error);
   return {
     sent: [...matched, ...unchecked].filter((row) => !missed.has(offerKey(row))).length,
-    matched: profile ? matched.length : null,
+    matched: filtering ? matched.length : null,
     ...(partly ? { warning: sendError } : {}),
     ...(failure ? { error: failure } : {}),
   };

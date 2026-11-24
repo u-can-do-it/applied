@@ -19,22 +19,21 @@ function list(offers: Outgoing[]) {
 
 /**
  * One notification for the whole batch: how many new offers, the ones worth a look named (all of
- * them without the AI filter, its matches with it, and what it couldn't check), the rest counted.
- * Null when there's nothing in it, or nothing worth a look: a batch the AI matched none of (or none
- * at the notifications' minimum fit) doesn't buzz the phone; Telegram still counts it.
+ * them without the AI filter, only its matches with it), the rest counted. Null when there's nothing
+ * in it, or nothing worth a look: with the AI filter only a match buzzes the phone, so a batch it
+ * matched none of (or none at the notifications' minimum fit), or couldn't check, makes none;
+ * Telegram still has them.
  */
 export function formatPush(batch: Batch): PushPayload | null {
   const total = offersOf(batch).length;
-  if (!total || (batch.profile !== null && !batch.matched.length && !batch.unchecked.length)) return null;
+  if (!total || (batch.profile !== null && !batch.matched.length)) return null;
   const lines: string[] = [];
   let title = plural(total, 'new offer');
   if (batch.profile === null) lines.push(list(batch.matched));
   else {
-    if (batch.matched.length) {
-      title = `${title}, ${batch.matched.length} matching “${batch.profile}”`;
-      lines.push(list(batch.matched));
-    }
-    if (batch.unchecked.length) lines.push(`Not checked by the AI: ${list(batch.unchecked)}`);
+    title = `${title}, ${batch.matched.length} matching “${batch.profile}”`;
+    lines.push(list(batch.matched));
+    if (batch.unchecked.length) lines.push(`+ ${plural(batch.unchecked.length, 'offer')} not checked by the AI`);
   }
   if (batch.held) lines.push('Held while muted.');
   return { title, body: lines.join('\n'), url: OFFERS_PATH };

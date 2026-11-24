@@ -8,8 +8,8 @@ export function NotificationsHelp() {
         <strong>Where new offers go:</strong> every channel that’s set up gets them: Telegram (its panel below) and push
         notifications on the devices enabled here. One push notification per scrape run, naming the offers; tapping it
         opens the list on what that run brought, and opening the app clears the notifications still showing on that
-        device. If one channel fails, the others still send; an offer none of them
-        could send waits in the queue for the next try.
+        device. If one channel fails, the others still send; an offer none of them could send waits in the queue for the
+        next try.
       </p>
       <p>
         <strong>On an Android phone:</strong> open Jobwatch in Chrome, log in, then menu → <q>Add to Home screen</q> (
@@ -26,7 +26,8 @@ export function NotificationsHelp() {
         <strong>Only offers the AI profile matches:</strong> every new offer is checked right after scraping, as the AI
         tab would (also the ones that aren’t sent, like a new scraper’s first run). The matches are listed with their
         fit; if none match, the message just says how many new offers there are. One the AI can’t check for 20 minutes
-        is sent anyway, marked. Without <Code>OPENAI_API_KEY</Code> or an AI profile, every new offer is sent.
+        is listed in Telegram anyway, marked, but never makes a push on its own. Without <Code>OPENAI_API_KEY</Code> or
+        an AI profile, every new offer is sent.
       </p>
     </>
   );

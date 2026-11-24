@@ -49,18 +49,32 @@ describe('formatPush: one notification per batch', () => {
     expect(formatPush(batch({ matched: [offer('React Senior')] }))?.title).toBe('1 new offer');
   });
 
-  it('with the AI filter: the matches named, what the AI couldn’t check too, the rest counted', () => {
+  it('with the AI filter: the matches named, the rest counted', () => {
     expect(
       formatPush(batch({ profile: 'Me', matched: [offer('React Senior')], unmatched: [offer('PHP'), offer('Java')] })),
     ).toMatchObject({ title: '3 new offers, 1 matching “Me”', body: 'React Senior @ Acme' });
     // none matched (or none at the minimum fit): no notification at all, held or not
     expect(formatPush(batch({ profile: 'Me', unmatched: [offer('PHP'), offer('Java')] }))).toBeNull();
     expect(formatPush(batch({ profile: 'Me', unmatched: [offer('PHP')], held: true }))).toBeNull();
+  });
+
+  it('with the AI filter: what the AI couldn’t check never buzzes on its own, and is only counted', () => {
+    expect(formatPush(batch({ profile: 'Me', unchecked: [offer('Go Dev')] }))).toBeNull();
     expect(
       formatPush(batch({ profile: 'Me', unmatched: [offer('PHP')], unchecked: [offer('Go Dev')], held: true })),
+    ).toBeNull();
+    expect(
+      formatPush(
+        batch({
+          profile: 'Me',
+          matched: [offer('React Senior')],
+          unchecked: [offer('Go Dev'), offer('Rust')],
+          held: true,
+        }),
+      ),
     ).toMatchObject({
-      title: '2 new offers',
-      body: 'Not checked by the AI: Go Dev @ Acme\nHeld while muted.',
+      title: '3 new offers, 1 matching “Me”',
+      body: 'React Senior @ Acme\n+ 2 offers not checked by the AI\nHeld while muted.',
     });
   });
 });

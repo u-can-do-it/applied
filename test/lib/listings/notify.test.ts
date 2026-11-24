@@ -78,6 +78,28 @@ describe('notify', () => {
     expect(batch.unmatched.map((offer) => offer.id)).toEqual(['2']);
   });
 
+  it('the AI profile couldn’t be read: the offers wait for the AI, not sent as if there were no filter', async () => {
+    vi.mocked(aiProfile).mockRejectedValue(new Error('profiles: connection refused'));
+    vi.mocked(activeChannels).mockResolvedValue([channel]);
+    expect(await notify()).toEqual({ sent: 0, matched: null, error: 'profiles: connection refused' });
+    expect(queueRepo.claim).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it('the AI profile still can’t be read after the wait: sent as unchecked, none matched', async () => {
+    const old = queued.map((offer) => ({ ...offer, queuedAt: new Date(Date.now() - 21 * 60_000).toISOString() }));
+    vi.mocked(queueRepo.list).mockResolvedValue(old);
+    vi.mocked(queueRepo.claim).mockResolvedValue(old);
+    vi.mocked(aiProfile).mockRejectedValue(new Error('profiles: connection refused'));
+    vi.mocked(activeChannels).mockResolvedValue([channel]);
+    vi.mocked(deliver).mockResolvedValue({ unsent: [], errors: [] });
+    expect(await notify()).toEqual({ sent: 2, matched: 0, error: 'profiles: connection refused' });
+    const batch = vi.mocked(deliver).mock.calls[0][1];
+    expect(batch.matched).toEqual([]);
+    expect(batch.unchecked.map((offer) => offer.id)).toEqual(['1', '2']);
+    expect(batch.profile).not.toBeNull();
+  });
+
   it('no channel delivered: an error, and the offers go back into the queue', async () => {
     vi.mocked(aiProfile).mockResolvedValue(null);
     vi.mocked(activeChannels).mockResolvedValue([channel]);
