@@ -15,6 +15,8 @@ import type { CreditsLeft } from './listings/credits';
 // residential proxy got through, at 25 credits a page; its search goes to its MCP server instead.) The free
 // plan has 10,000 credits a month and one request at a time, so here they go one after another. Without
 // SCRAPINGANT_API_KEY the refusal stays.
+// LinkedIn isn't such a board (its searches and the ads they check go on being paced, lib/pace.ts), but an ad
+// you open whose read it refuses comes through here too (lib/ads/linkedin.ts).
 
 const API = 'https://api.scrapingant.com/v2/general';
 const USAGE_API = 'https://api.scrapingant.com/v2/usage';
@@ -22,8 +24,11 @@ const USAGE_API = 'https://api.scrapingant.com/v2/usage';
 const USAGE_TIMEOUT_MS = 4_000;
 /** no browser, a datacenter proxy in Poland: the cheapest request (1 credit), and enough for a page's HTML */
 const PARAMS = { browser: 'false', proxy_type: 'datacenter', proxy_country: 'PL' };
-/** a refusal: Cloudflare's challenge is a 403 ("Just a moment…"), a rate limit 429, an overloaded site 503 */
-const REFUSED = new Set([403, 429, 503]);
+/**
+ * a refusal: Cloudflare's challenge is a 403 ("Just a moment…"), a rate limit 429, an overloaded site 503,
+ * LinkedIn's answer to a request it takes for a bot 999
+ */
+const REFUSED = new Set([403, 429, 503, 999]);
 /** "Free user concurrency limit": another request of ours is still out (another function, say); after a pause */
 const BUSY = 409;
 const BUSY_PAUSE_MS = 2_000;
@@ -37,6 +42,9 @@ export function refusedByBlockingBoard(url: string, res: Response): boolean {
   if (!REFUSED.has(res.status) || !env.SCRAPINGANT_API_KEY) return false;
   return Boolean(byHost(new URL(url).hostname)?.blocksServer);
 }
+
+/** A failure another try may get past: the site turned that proxy away too, or ScrapingAnt itself erred (5xx). */
+export class TryAgain extends Error {}
 
 /** On the Response throughScrapingAnt hands back: the page came through ScrapingAnt (a run counts those). */
 const VIA = 'x-jobwatch-via';
@@ -65,7 +73,8 @@ async function detailOf(res: Response): Promise<string> {
 /**
  * The page through ScrapingAnt, as the site answered it there: its status (Ant-Page-Status-Code) and
  * its body, unread (the caller reads it, capped). Throws when ScrapingAnt fails (no credits left, the
- * site unreachable, every try seen through) or the site refuses its proxy too.
+ * site unreachable, every try seen through) or the site refuses its proxy too (TryAgain: from another
+ * proxy it may not).
  */
 export function throughScrapingAnt(url: string): Promise<Response> {
   return inTurn(async () => {
@@ -87,11 +96,14 @@ export function throughScrapingAnt(url: string): Promise<Response> {
         continue;
       }
       // the error never quotes `api`: its query has the key
-      if (!res.ok) throw new Error(`ScrapingAnt ${res.status}: ${await detailOf(res)}`);
+      if (!res.ok) {
+        const failed = res.status >= 500 ? TryAgain : Error;
+        throw new failed(`ScrapingAnt ${res.status}: ${await detailOf(res)}`);
+      }
       const page = Number(res.headers.get('ant-page-status-code')) || 200;
       if (REFUSED.has(page)) {
         await res.body?.cancel();
-        throw new Error(`HTTP ${page} through ScrapingAnt too (the site blocks its proxy as well)`);
+        throw new TryAgain(`HTTP ${page} through ScrapingAnt too (the site blocks its proxy as well)`);
       }
       return new Response(res.body, {
         status: page >= 200 && page < 600 ? page : 502,

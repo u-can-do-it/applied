@@ -191,7 +191,7 @@ export async function saveContent(jobId: string) {
   let lastError: string | null = offers.length ? null : NO_LINK;
   for (const offer of offers) {
     try {
-      const scraped = await scrapeOfferFull(offer);
+      const scraped = await scrapeOfferFull(offer, { viaScrapingAnt: true }); // your application's
       if (scraped.status === 'ok') {
         await got(scraped.text, scraped.details);
         return;

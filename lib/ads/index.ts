@@ -8,7 +8,7 @@ import { mainText, pageTitle, parsePage } from '../dom';
 import { htmlToText } from '../shared/html';
 import { readBuiltin } from './builtin';
 import { readBulldog } from './bulldog';
-import { isAdText, type Ad, type AdReader, type JobDetails, type OfferLink } from './details';
+import { isAdText, type Ad, type AdReader, type JobDetails, type OfferLink, type ReadOptions } from './details';
 import { readEldorado } from './eldorado';
 import { get } from './fetch';
 import { readGrupaPracuj } from './grupa-pracuj';
@@ -38,10 +38,10 @@ const READERS: Partial<Record<BoardId, AdReader>> = {
   solidjobs: readSolidjobs,
 };
 
-function readAd(offer: OfferLink): Promise<Ad> {
+function readAd(offer: OfferLink, options?: ReadOptions): Promise<Ad> {
   const board = byId(offer.src);
   const reader = board && READERS[board.id];
-  if (reader) return reader(offer);
+  if (reader) return reader(offer, options);
   // a board we scrape has nothing but its JobPosting to give; your own scrapers' boards and any
   // other site: no known layout, so the page's <main> (or <article>)
   return readPage(offer.url, board?.listing ? undefined : (_, html) => mainText(html));
@@ -63,8 +63,8 @@ export async function scrapeOffer(offer: OfferLink): Promise<Scraped> {
 }
 
 /** For applications: the complete ad text plus its details. */
-export async function scrapeOfferFull(offer: OfferLink): Promise<Scraped> {
-  return result(await readAd(offer), FULL_CHARS);
+export async function scrapeOfferFull(offer: OfferLink, options?: ReadOptions): Promise<Scraped> {
+  return result(await readAd(offer, options), FULL_CHARS);
 }
 
 /**
@@ -74,7 +74,7 @@ export async function scrapeOfferFull(offer: OfferLink): Promise<Scraped> {
 export async function readJobPage(offer: OfferLink) {
   let ad: Ad = { text: '', details: {} };
   try {
-    if (offer.id) ad = await readAd(offer);
+    if (offer.id) ad = await readAd(offer, { viaScrapingAnt: true }); // a link you gave
   } catch {
     // the board's API didn't answer: the page below still can
   }

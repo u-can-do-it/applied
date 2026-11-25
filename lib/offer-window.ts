@@ -41,7 +41,7 @@ async function adOf(offers: OfferLink[]): Promise<OfferAd> {
       continue;
     }
     try {
-      const scraped = await scrapeOfferFull(offer);
+      const scraped = await scrapeOfferFull(offer, { viaScrapingAnt: true }); // you opened it
       const ok = scraped.status === 'ok';
       await detailsRepo.saveComplete({
         src: offer.src,
