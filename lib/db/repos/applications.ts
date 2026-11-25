@@ -180,7 +180,10 @@ export async function setNoteIfUnchanged(jobId: string, note: string | null, see
   return first(saved)?.noteUpdatedAt ?? null;
 }
 
-/** Applications with an ad text not yet read for its details (details.textRead, details.skills), newest first. */
+/**
+ * Applications with an ad text not yet read for its details (details.textRead, details.skills), or saved since it
+ * was read (a text pasted in "Edit" over an earlier one: scraped_at is later), newest first.
+ */
 export function withUnreadText(limit: number) {
   return db()
     .select({
@@ -195,7 +198,11 @@ export function withUnreadText(limit: number) {
       and(
         eq(applications.contentStatus, 'ok'),
         sql`${applications.content} is not null`,
-        or(sql`${applications.details}->>'textRead' is null`, sql`${applications.details}->'skills' is null`),
+        or(
+          sql`${applications.details}->>'textRead' is null`,
+          sql`${applications.details}->'skills' is null`,
+          sql`(${applications.details}->>'textRead')::timestamptz < ${applications.scrapedAt}`,
+        ),
       ),
     )
     .orderBy(desc(applications.appliedAt))

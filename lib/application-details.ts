@@ -158,7 +158,8 @@ let reading: Promise<number> | null = null; // one pass at a time in this server
 
 /**
  * The applications whose saved ad text wasn't read for its details yet (saved before this was done,
- * or before there were skills, or the AI failed then): read now, `max` at most per call. Returns how many got read.
+ * or before there were skills, or the AI failed then, or a new text was pasted in "Edit" since): read now,
+ * `max` at most per call. Returns how many got read.
  */
 export function readDetailsFromText(max = 40): Promise<number> {
   if (!env.OPENAI_API_KEY) return Promise.resolve(0);

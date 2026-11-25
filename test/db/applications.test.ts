@@ -572,4 +572,48 @@ describeDb('applications', () => {
       skills: [{ name: 'React', level: 4 }],
     });
   });
+
+  it('reads an ad text pasted in "Edit" after the details were read, for what the earlier text didn’t say', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    const said = {
+      title: 'x',
+      company: 'x',
+      location: 'Warszawa',
+      workMode: 'remote' as const,
+      officeDays: '',
+      salary: '',
+      contract: 'B2B',
+      seniority: '',
+      skills: [{ name: 'React', level: 4, note: '' }],
+    };
+    extract.mockResolvedValueOnce(said).mockResolvedValueOnce({ ...said, salary: '75–120 PLN / hour (B2B)' });
+    const short = 'What the board lists about it: React, Next.js, TypeScript, remote from Poland, B2B.';
+    const { jobId = '' } = await addApplication(typed('Edited', { content: short }), utc);
+    expect(await readDetailsFromText()).toBe(1);
+    const read = await getApplication(jobId);
+    expect(read?.details?.salary).toBeUndefined();
+
+    const full = `${short}\nRate: 75–120 PLN net + VAT per hour, depending on experience.`;
+    const edited = await updateApplication(
+      jobId,
+      {
+        url: '',
+        title: 'Edited',
+        company: 'Hand Made',
+        src: 'unknown',
+        day: '2026-09-30',
+        details: read?.details ?? null,
+        content: full,
+      },
+      utc,
+    );
+    expect(edited.app?.content).toBe(full);
+    expect(await readDetailsFromText()).toBe(1); // the new text, though the old one was read
+    expect((await getApplication(jobId))?.details).toMatchObject({
+      salary: '75–120 PLN / hour (B2B)',
+      contract: 'B2B',
+      location: 'Warszawa',
+    });
+    expect(await readDetailsFromText()).toBe(0); // read already
+  });
 });
