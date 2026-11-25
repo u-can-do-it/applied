@@ -18,9 +18,11 @@ import { mergeDuplicatesRound } from './merge-duplicates';
 import { assessOffers, type OfferForAi } from './openai';
 import { getProfile, type Profile, type ProfileWithFile } from './profiles';
 import { adForAi, scrapeOffer } from '../ads';
+import type { ReadOptions } from '../ads/details';
 import { hasAny } from '../application-details';
 import { log } from '../log';
 import { message } from '../shared/errors';
+import { mapLimit } from '../shared/map-limit';
 
 // Manual AI runs: "check every offer in this date range that this profile hasn't judged yet".
 // Phase 1 asks the AI about likely duplicates in the range (low effort) and merges them;
@@ -41,6 +43,12 @@ const BATCH = 4; // offers per OpenAI call (each carries a full ad)
 const PARALLEL = 3; // calls at once
 const ADS_PARALLEL = 4; // a batch's jobs whose ads are fetched at once
 const NO_AD = 'No ad text to judge it on: the AI judges a job only from its ad.';
+/**
+ * A scrape run's ad reads: LinkedIn's batch is mostly spent on its pages by then (lib/pace.ts), so an ad it
+ * won't give comes through ScrapingAnt, one try (the run's time, lib/budgets.ts; the next run tries again).
+ * Some twenty new jobs a day, each read once. Not an AI run's over a range: that could be hundreds.
+ */
+const SCRAPE_RUN_READS: ReadOptions = { viaScrapingAnt: true, scrapingAntTries: 1 };
 
 // ---- reads -----------------------------------------------------------------------------
 
@@ -89,20 +97,6 @@ const renewLock = async (runId: string) => {
   await runsRepo.patch(runId, { lockUntil: new Date(Date.now() + AI_RUN_LOCK_MS).toISOString() }, runsRepo.isRunning);
 };
 
-/** fn over the items, at most `limit` at once; results in the items' order. */
-async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
-
 const pendingRows = (run: AiRun, limit: number): Promise<Pending[]> =>
   verdictsRepo.unjudgedJobs({ id: run.profileId, version: run.version }, { gte: run.rangeGte, lt: run.rangeLt }, limit);
 
@@ -110,7 +104,7 @@ const pendingRows = (run: AiRun, limit: number): Promise<Pending[]> =>
  * Ad text for each job, by job id: cached in offer_details, else scraped from its offers (earliest
  * first, aggregators last; a job's offers one after another, a few jobs at once).
  */
-async function descriptions(jobs: Pending[]): Promise<Map<string, string | null>> {
+async function descriptions(jobs: Pending[], read?: ReadOptions): Promise<Map<string, string | null>> {
   const offers = jobs.flatMap((job) => job.offers);
   const cached = new Map<string, detailsRepo.Details>();
   for (const details of await detailsRepo.forOffers(offers)) cached.set(`${details.src}\u0001${details.id}`, details);
@@ -129,7 +123,7 @@ async function descriptions(jobs: Pending[]): Promise<Map<string, string | null>
         continue; // known to have no ad text
       }
       try {
-        const scraped = await scrapeOffer(offer);
+        const scraped = await scrapeOffer(offer, read);
         toStore.push({
           src: offer.src,
           id: offer.id,
@@ -157,8 +151,13 @@ async function descriptions(jobs: Pending[]): Promise<Map<string, string | null>
  * Judges the batch's jobs whose ad could be read; the rest wait for it (`waiting`), never judged on
  * their title alone. `beforeAsk`: right before the OpenAI call (an AI run renews its lock there).
  */
-async function assessBatch(profile: ProfileWithFile, batch: Pending[], beforeAsk?: () => Promise<void>) {
-  const texts = await descriptions(batch);
+async function assessBatch(
+  profile: ProfileWithFile,
+  batch: Pending[],
+  beforeAsk?: () => Promise<void>,
+  read?: ReadOptions,
+) {
+  const texts = await descriptions(batch, read);
   const readable = batch.flatMap((job) => {
     const description = texts.get(job.jobId);
     return description ? [{ job, description }] : [];
@@ -228,7 +227,7 @@ const verdictsFor = (profile: ProfileVersion, jobIds: string[]) => verdictsRepo.
 /**
  * The jobs judged, a few batches at once, until they're done or the deadline (no new round after it:
  * a batch can take up to two minutes). Those whose ad can't be read yet wait for it. Answers how many
- * were judged and the last error.
+ * were judged and the last error. A scrape run's: its ads read as SCRAPE_RUN_READS.
  */
 async function assessRounds(profile: ProfileWithFile, jobs: Pending[], deadline: number) {
   let judged = 0;
@@ -238,7 +237,8 @@ async function assessRounds(profile: ProfileWithFile, jobs: Pending[], deadline:
     const batches = Array.from({ length: Math.ceil(round.length / BATCH) }, (_, index) =>
       round.slice(index * BATCH, index * BATCH + BATCH),
     );
-    for (const result of await Promise.allSettled(batches.map((batch) => assessBatch(profile, batch)))) {
+    const settled = batches.map((batch) => assessBatch(profile, batch, undefined, SCRAPE_RUN_READS));
+    for (const result of await Promise.allSettled(settled)) {
       if (result.status === 'rejected') error = message(result.reason);
       else judged += result.value.saved;
     }

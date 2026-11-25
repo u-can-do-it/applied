@@ -77,6 +77,14 @@ describe("LinkedIn's ad", () => {
     expect(sent.filter((host) => host === 'api.scrapingant.com')).toHaveLength(3);
   });
 
+  it("a scrape run's AI check, told one try: no second", async () => {
+    const sent = answers(refused, throughAnt(WALL), throughAnt(POSTING));
+    await expect(scrapeOffer(offer, { viaScrapingAnt: true, scrapingAntTries: 1 })).rejects.toThrow(
+      'HTTP 429; through ScrapingAnt: LinkedIn showed no ad (a login wall?)',
+    );
+    expect(sent.filter((host) => host === 'api.scrapingant.com')).toHaveLength(1);
+  });
+
   it('every try refused: what LinkedIn said, and what came through ScrapingAnt', async () => {
     const sent = answers(refused, ...Array.from({ length: PROXY_TRIES }, () => throughAnt('', 999)));
     await expect(scrapeOfferFull(offer, { viaScrapingAnt: true })).rejects.toThrow(
@@ -93,7 +101,7 @@ describe("LinkedIn's ad", () => {
     expect(sent.filter((host) => host === 'api.scrapingant.com')).toHaveLength(1);
   });
 
-  it('an ad a run reads (the AI, the keyword check), or without a key: LinkedIn only, its refusal stays', async () => {
+  it('an ad read without asking for it (the keyword check, an AI run over a range), or without a key: LinkedIn only, its refusal stays', async () => {
     const sent = answers(refused);
     await expect(scrapeOffer(offer)).rejects.toThrow('HTTP 429');
     await expect(scrapeOfferFull(offer)).rejects.toThrow('HTTP 429');

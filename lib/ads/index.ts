@@ -58,8 +58,8 @@ const result = (ad: Ad, max: number): Scraped => {
 export const adForAi = (text: string) => text.slice(0, AI_CHARS);
 
 /** For the AI: the ad text, capped. Only network / HTTP errors throw, so they can be retried later. */
-export async function scrapeOffer(offer: OfferLink): Promise<Scraped> {
-  return result(await readAd(offer), AI_CHARS);
+export async function scrapeOffer(offer: OfferLink, options?: ReadOptions): Promise<Scraped> {
+  return result(await readAd(offer, options), AI_CHARS);
 }
 
 /** For applications: the complete ad text plus its details. */

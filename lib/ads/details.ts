@@ -144,9 +144,14 @@ export function languageName(code: string) {
 /** An offer: its board, its id there, its link. A job has one per board it was posted on. */
 export type OfferLink = { src: string; id: string; url: string };
 /**
- * How an ad is read. `viaScrapingAnt`: you asked for it (its window, an application), so a board that turns
- * the server away may be asked through ScrapingAnt instead, at a credit a page (LinkedIn's reader does).
+ * How an ad is read. `viaScrapingAnt`: you asked for it (its window, an application) or the scrape's AI check
+ * needs it, so a board that turns the server away may be asked through ScrapingAnt instead, at a credit a page
+ * (LinkedIn's reader does).
  */
-export type ReadOptions = { viaScrapingAnt?: boolean };
+export type ReadOptions = {
+  viaScrapingAnt?: boolean;
+  /** its tries there (each from another proxy); a scrape run's AI check has time for one, the next run tries again */
+  scrapingAntTries?: number;
+};
 /** How a board's ad is read (lib/ads/<board>.ts). */
 export type AdReader = (offer: OfferLink, options?: ReadOptions) => Promise<Ad>;

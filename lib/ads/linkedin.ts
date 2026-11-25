@@ -12,12 +12,13 @@ import { readPage } from './page';
 // LinkedIn: its public (logged-out) job posting fragment. Every posting has an ad, so one read without it
 // is LinkedIn turning the server away (HTTP 429 to a burst of reads, a login wall after some twenty): an
 // error, not "this job has no ad text" to keep, so the next read tries again.
-// An ad you open (its window, an application) that LinkedIn won't give the server, or that waits while it
-// rests after a 429 (lib/pace.ts), is read through ScrapingAnt (lib/scraping-ant.ts) when there's a key: a
-// few tries, each from another of its proxies, a credit for each that gets an answer. Not the ads a run reads
-// (its keyword check, the AI's): those wait for a later run rather than spend the credits.
+// An ad you open (its window, an application) or a scrape run's AI check reads that LinkedIn won't give the
+// server, or that waits while it rests after a 429 or its batch is spent (lib/pace.ts), is read through
+// ScrapingAnt (lib/scraping-ant.ts) when there's a key: a few tries, each from another of its proxies, a credit
+// for each that gets an answer. Not the scrape's keyword check (up to 10 ads a scraper a run, most of them
+// never kept): those wait for a later run rather than spend the credits.
 
-/** tries through ScrapingAnt, when LinkedIn turns its proxy away too or answers it with a login wall */
+/** tries through ScrapingAnt (unless told fewer), when LinkedIn turns its proxy away too or answers it with a login wall */
 export const PROXY_TRIES = 3;
 
 /** LinkedIn's answer had no ad: it turned the server away with its login wall. */
@@ -38,7 +39,7 @@ export async function readPosting(id: string): Promise<Ad & { title: string }> {
 }
 
 /** The posting through ScrapingAnt; another try (another proxy) when LinkedIn turned that one away. */
-async function readPostingViaScrapingAnt(id: string): Promise<Ad> {
+async function readPostingViaScrapingAnt(id: string, tries: number): Promise<Ad> {
   for (let tried = 1; ; tried++) {
     try {
       const res = await throughScrapingAnt(postingUrl(id));
@@ -48,7 +49,7 @@ async function readPostingViaScrapingAnt(id: string): Promise<Ad> {
       }
       return parsePosting(await readText(res));
     } catch (error) {
-      if (tried >= PROXY_TRIES || !(error instanceof TryAgain || error instanceof NoAd)) throw error;
+      if (tried >= tries || !(error instanceof TryAgain || error instanceof NoAd)) throw error;
     }
   }
 }
@@ -92,7 +93,7 @@ export const readLinkedin: AdReader = async (offer, options) => {
     } catch (refused) {
       if (!options?.viaScrapingAnt || !env.SCRAPINGANT_API_KEY) throw refused;
       try {
-        const { text, details } = await readPostingViaScrapingAnt(offer.id);
+        const { text, details } = await readPostingViaScrapingAnt(offer.id, options.scrapingAntTries ?? PROXY_TRIES);
         return { text, details };
       } catch (error) {
         throw new Error(`${message(refused)}; through ScrapingAnt: ${message(error)}`);

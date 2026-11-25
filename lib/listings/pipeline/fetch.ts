@@ -6,6 +6,7 @@ import { BROWSER_UA, fetchOutbound, readText } from '../../outbound';
 import { Deferred, paced } from '../../pace';
 import { cameThroughScrapingAnt } from '../../scraping-ant';
 import { message } from '../../shared/errors';
+import { mapLimit } from '../../shared/map-limit';
 import { withApiParams } from '../api-params';
 import { searchEldorado } from '../eldorado-mcp';
 import { isObj, str, strip } from '../extract';
@@ -258,19 +259,6 @@ export async function scrape(
   };
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
-
 /**
  * The enabled scrapers a run goes through: a scheduled run leaves out those whose board's quota of calls
  * holds them back (lib/listings/quota.ts); a run you start yourself (Scrape now, /scrape) takes them all.
@@ -295,6 +283,6 @@ export function scrapersToRun(
  * follow-up reads only what its earlier run left.
  */
 export async function fetchListings(scrapers: readonly Scraper[], settings: ScrapeSettings): Promise<Fetched[]> {
-  const results = await mapLimit([...scrapers], PARALLEL, (scraper) => scrape(scraper, settings, scraper.followUp));
+  const results = await mapLimit(scrapers, PARALLEL, (scraper) => scrape(scraper, settings, scraper.followUp));
   return scrapers.map((scraper, i) => ({ scraper, result: results[i] }));
 }
