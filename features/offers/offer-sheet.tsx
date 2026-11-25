@@ -60,11 +60,13 @@ export function OfferSheet({
   const adEditor = useRef<AdEditorHandle>(null);
   const changedAd = useRef(false); // saved since the edit began: the AI judges it again once you're done
   const fit = useFitCheck(offerKey(jobId), () => assessJobFitAction({ jobId }), setError);
-  // a verdict on the title alone (from before every judgment needed the ad) is made again from the ad,
-  // once the window has it: once per opening
+  // once the window has the ad, once per opening: a job the AI filter hasn't judged yet (its ad couldn't be
+  // read until now) is judged from it, and a verdict on the title alone (from before every judgment needed
+  // the ad) is made again
   const rejudged = useRef(false);
   useEffect(() => {
-    if (rejudged.current || data?.contentStatus !== 'ok' || !data.fit || data.fit.hadDescription) return;
+    if (rejudged.current || data?.contentStatus !== 'ok') return;
+    if (data.fit ? data.fit.hadDescription : !data.autoFit) return;
     rejudged.current = true;
     fit.check();
   }, [data, fit]);

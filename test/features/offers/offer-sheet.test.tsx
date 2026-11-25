@@ -61,6 +61,7 @@ const window: OfferWindow = {
   scrapedAt: AT,
   details: { contract: 'B2B', location: 'Warszawa' },
   fit: job.ai ?? null,
+  autoFit: true,
   note: 'Ask about the WMS',
   noteUpdatedAt: AT,
 };
@@ -169,6 +170,22 @@ describe('an offer window', () => {
     open({ shown: { ...titleOnly, content: null, contentStatus: 'empty' } });
     open();
     await waitFor(() => expect(screen.getAllByText('15%')).toHaveLength(2));
+    expect(assess).not.toHaveBeenCalled();
+  });
+
+  it('a job the AI filter hasn’t judged (its ad came only now) is judged from the ad, once; not with the filter off', async () => {
+    const unjudged = { ...window, fit: null };
+    assess.mockResolvedValue({ ok: true, data: fit });
+    open({ shown: unjudged });
+    await waitFor(() => expect(assess).toHaveBeenCalledWith({ jobId: JOB }));
+    // the window's own load answers with no verdict again (here): still once
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(assess).toHaveBeenCalledOnce();
+    cleanup();
+    assess.mockClear();
+    open({ shown: { ...unjudged, autoFit: false } });
+    open({ shown: { ...unjudged, content: null, contentStatus: 'failed' } });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Check fit/ })).toHaveLength(2));
     expect(assess).not.toHaveBeenCalled();
   });
 

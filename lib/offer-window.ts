@@ -2,6 +2,7 @@ import 'server-only';
 import * as detailsRepo from './db/repos/offer-details';
 import * as jobNotesRepo from './db/repos/job-notes';
 import * as offersRepo from './db/repos/offers';
+import * as settingsRepo from './db/repos/scrape-settings';
 import { adForAi, readJobPage, scrapeOfferFull } from './ads';
 import { isAdText, workModeOf, type JobDetails, type OfferLink } from './ads/details';
 import { extractJob, type ExtractedJob } from './ai/openai';
@@ -25,7 +26,23 @@ export type OfferAd = {
   scrapedAt: string | null;
   details: JobDetails | null;
 };
-export type OfferWindow = OfferAd & { fit: Fit | null; note: string | null; noteUpdatedAt: string | null };
+export type OfferWindow = OfferAd & {
+  fit: Fit | null;
+  /**
+   * The AI filter is on (Settings, a usable profile, an OpenAI key): a job it hasn't judged is judged as the
+   * window gets its ad, as the scrape's next run would (lib/ai/runs.ts assessWaiting), not minutes later
+   */
+  autoFit: boolean;
+  note: string | null;
+  noteUpdatedAt: string | null;
+};
+
+/** What the scrape's AI filter checks with (lib/listings/pipeline/ai-filter.ts aiProfile), without reading the profile's file. */
+async function aiFilterOn(): Promise<boolean> {
+  if (!env.OPENAI_API_KEY) return false;
+  const [settings, profiles] = await Promise.all([settingsRepo.get(), listProfiles()]);
+  return settings.aiFilter && isUsable(profiles.at(0));
+}
 
 /** The job's ad: saved complete, else fetched now; an AI run's shorter copy when fetching fails. */
 async function adOf(offers: OfferLink[]): Promise<OfferAd> {
@@ -75,12 +92,13 @@ async function adOf(offers: OfferLink[]): Promise<OfferAd> {
 export async function getOfferWindow(jobId: string): Promise<OfferWindow | null> {
   const job = await offersRepo.jobById(jobId);
   if (!job) return null;
-  const [ad, fit, note] = await Promise.all([
+  const [ad, fit, autoFit, note] = await Promise.all([
     adOf(job.offers),
     fitOf(jobId).catch(() => null),
+    aiFilterOn().catch(() => false),
     jobNotesRepo.get(jobId),
   ]);
-  return { ...ad, fit, note: note?.note ?? null, noteUpdatedAt: note?.noteUpdatedAt ?? null };
+  return { ...ad, fit, autoFit, note: note?.note ?? null, noteUpdatedAt: note?.noteUpdatedAt ?? null };
 }
 
 /**

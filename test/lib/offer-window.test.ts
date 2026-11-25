@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as detailsRepo from '@/lib/db/repos/offer-details';
 import * as jobNotesRepo from '@/lib/db/repos/job-notes';
 import * as offersRepo from '@/lib/db/repos/offers';
+import * as settingsRepo from '@/lib/db/repos/scrape-settings';
 import { scrapeOfferFull } from '@/lib/ads';
 import { fitOf, getProfile, listProfiles } from '@/lib/ai/profiles';
 import { assessOne } from '@/lib/ai/runs';
 import { assessJobFit, getOfferWindow, setJobNote } from '@/lib/offer-window';
+import { DEFAULT_SETTINGS } from '@/lib/listings/settings';
 import { NOTE_CONFLICT } from '@/lib/shared/application-messages';
 
 // An offer's window: its ad (saved complete, else fetched now and saved), your note, the fit check.
@@ -13,6 +15,7 @@ import { NOTE_CONFLICT } from '@/lib/shared/application-messages';
 vi.mock('@/lib/db/repos/offer-details', () => ({ forOffers: vi.fn(), saveComplete: vi.fn() }));
 vi.mock('@/lib/db/repos/job-notes', () => ({ get: vi.fn(), setIfUnchanged: vi.fn() }));
 vi.mock('@/lib/db/repos/offers', () => ({ jobById: vi.fn() }));
+vi.mock('@/lib/db/repos/scrape-settings', () => ({ get: vi.fn() }));
 vi.mock('@/lib/ads', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ads')>()),
   scrapeOfferFull: vi.fn(),
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.mocked(fitOf).mockResolvedValue(fit);
   vi.mocked(jobNotesRepo.get).mockResolvedValue({ note: 'Ask about .NET', noteUpdatedAt: AT });
   forOffers.mockResolvedValue([]);
+  vi.mocked(settingsRepo.get).mockResolvedValue({ ...DEFAULT_SETTINGS, aiFilter: false });
 });
 
 describe('the ad in an offer window', () => {
@@ -78,6 +82,7 @@ describe('the ad in an offer window', () => {
       scrapedAt: AT,
       details: { salary: '30 000 PLN' },
       fit,
+      autoFit: false,
       note: 'Ask about .NET',
       noteUpdatedAt: AT,
     });
@@ -124,6 +129,23 @@ describe('the ad in an offer window', () => {
       contentError: 'HTTP 403',
     });
     expect(saveComplete).not.toHaveBeenCalled();
+  });
+
+  it("judged as it opens (autoFit) only with the AI filter on, a usable profile and an OpenAI key, as the scrape's", async () => {
+    const usable = { id: 'p1', name: 'Default', prompt: 'React', fileName: null, version: 3 };
+    vi.mocked(listProfiles).mockResolvedValue([usable] as never);
+    vi.mocked(settingsRepo.get).mockResolvedValue({ ...DEFAULT_SETTINGS, aiFilter: true });
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test');
+    try {
+      expect(await getOfferWindow(JOB)).toMatchObject({ autoFit: true });
+      vi.mocked(listProfiles).mockResolvedValue([{ ...usable, prompt: ' ' }] as never);
+      expect(await getOfferWindow(JOB)).toMatchObject({ autoFit: false });
+      vi.mocked(listProfiles).mockResolvedValue([usable] as never);
+      vi.stubEnv('OPENAI_API_KEY', '');
+      expect(await getOfferWindow(JOB)).toMatchObject({ autoFit: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('a job no longer in the database: none', async () => {
