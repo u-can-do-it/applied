@@ -8,6 +8,7 @@ import { message } from '@/lib/shared/errors';
 import { unwrap } from '@/lib/shared/result';
 import { cn } from '@/lib/shared/cn';
 import { detailsWords } from '@/lib/ads/details';
+import { celebrate } from '@/components/celebrate';
 import { useConfirm } from '@/components/confirm';
 import { useFind } from '@/components/list-search';
 import { useBackCloses } from '@/components/use-back-closes';
@@ -114,6 +115,7 @@ export function ApplicationSheet({
 
   const setStatus = (stage: StageId, outcome: OutcomeId) => {
     if (stage === app.stage && outcome === app.outcome) return;
+    if (stage === 'offer' && app.stage !== 'offer') celebrate(); // an offer!
     show({
       ...app,
       stage,
