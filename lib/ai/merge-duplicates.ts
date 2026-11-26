@@ -10,7 +10,7 @@ type Candidate = pairsRepo.Candidate;
 
 // AI duplicate check for one run's date range. The database proposes pairs of jobs whose ids
 // differ but look alike (same / prefix company, similar title, < 180 days apart, never asked
-// before); the model says same or not; same pairs under 30 days apart are merged into one job (job_links),
+// before, or "not the same" without an ad that has been read since); the model says same or not; same pairs under 30 days apart are merged into one job (job_links),
 // verdicts follow. A same pair further apart is a repost and its earlier job: not merged (a repost is a job of
 // its own, as an exact one is), its verdict links them (lib/db/repos/reposts.ts).
 
@@ -72,8 +72,17 @@ export async function mergeDuplicatesRound(range: { gte: string | null; lt: stri
     else error = message(result.reason);
   });
 
+  // a "not the same" decided without a job's ad is asked again once it's read (in a scrape run it often isn't yet)
   await pairsRepo.record(
-    decided.map(({ pair, same, reason }) => ({ jobIdA: pair.jobIdA, jobIdB: pair.jobIdB, same, reason, model })),
+    decided.map(({ pair, same, reason }) => ({
+      jobIdA: pair.jobIdA,
+      jobIdB: pair.jobIdB,
+      same,
+      reason,
+      model,
+      aHadText: pair.a.excerpt !== null,
+      bHadText: pair.b.excerpt !== null,
+    })),
   );
 
   // merge the "same" pairs (a repost's aside); within this round, follow earlier merges so A=B, B=C ends up as one job

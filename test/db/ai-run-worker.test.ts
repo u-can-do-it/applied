@@ -290,6 +290,7 @@ describeDb('Supabase Cron continues a paused AI run (no tab open)', () => {
 describeDb('jobs waiting for their ad (a scrape run, before Telegram and after)', () => {
   beforeEach(() => {
     asked.length = 0;
+    pairsAreSame = false;
     duringCall = () => {};
     onOtherRequest = () => undefined;
     fakeFetch.mockClear();
@@ -377,6 +378,47 @@ describeDb('jobs waiting for their ad (a scrape run, before Telegram and after)'
     // decided: not asked again
     expect(await mergeNew({ aiFilter: true }, Date.now() + 60_000)).toEqual({ merged: 0, error: null });
     expect(asked).toHaveLength(1);
+  });
+
+  it("a pair called not the same before the new job's ad was read is asked again once it is", async () => {
+    // Luxoft's ad is read; Luxoft DXC's, seen on another board this run, isn't yet when the run asks
+    const offers = [
+      job('linkedin', '1', 'Senior React developer', 'Luxoft'),
+      job('bulldog', '2', 'Senior React developer', 'Luxoft DXC'),
+    ];
+    const added = await offersRepo.ingest(offers);
+    const [known, fresh] = offers.map((offer) => added.find((row) => row.src === offer.src)?.jobKey ?? '');
+    await exec(sql`update public.offers set first_seen = now() - interval '1 day' where src = 'linkedin'`);
+    await detailsRepo.save([{ src: 'linkedin', id: '1', status: 'ok', description: AD }]);
+
+    expect(await mergeNew({ aiFilter: true }, Date.now() + 60_000)).toEqual({ merged: 0, error: null });
+    expect(asked).toEqual(['duplicates']);
+    // still no ad: not asked again
+    expect(await mergeNew({ aiFilter: true }, Date.now() + 60_000)).toEqual({ merged: 0, error: null });
+    expect(asked).toHaveLength(1);
+
+    // the ad is read, and this time the AI sees it's the same job
+    await detailsRepo.save([{ src: 'bulldog', id: '2', status: 'ok', description: AD }]);
+    pairsAreSame = true;
+    expect(await mergeNew({ aiFilter: true }, Date.now() + 60_000)).toEqual({ merged: 1, error: null });
+    expect(asked).toHaveLength(2);
+    expect(await linksRepo.jobIdOf(fresh)).toBe(known);
+  });
+
+  it('a pair called not the same with both ads is decided for good', async () => {
+    const offers = [
+      job('linkedin', '1', 'Senior React developer', 'Luxoft'),
+      job('bulldog', '2', 'Senior React developer', 'Luxoft DXC'),
+    ];
+    await offersRepo.ingest(offers);
+    await exec(sql`update public.offers set first_seen = now() - interval '1 day' where src = 'linkedin'`);
+    await detailsRepo.save(offers.map((row) => ({ src: row.src, id: row.id, status: 'ok' as const, description: AD })));
+
+    expect(await mergeNew({ aiFilter: true }, Date.now() + 60_000)).toEqual({ merged: 0, error: null });
+    // an ad read again (another offer of the job, or the same one later) changes nothing
+    await detailsRepo.save([{ src: 'bulldog', id: '2', status: 'ok', description: `${AD} Updated.` }]);
+    expect(await mergeNew({ aiFilter: true }, Date.now() + 60_000)).toEqual({ merged: 0, error: null });
+    expect(asked).toEqual(['duplicates']);
   });
 
   it("a reworded repost, 30+ days after its earlier job: not merged, the list's row points at that job", async () => {

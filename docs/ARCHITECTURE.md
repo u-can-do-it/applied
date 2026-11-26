@@ -87,7 +87,8 @@ Session pooler ([ADR 0001](decisions/0001-drizzle-over-postgrest.md)).
    mark; the run's counts go into `scrape_runs`. The announced offers go into `notify_queue` when sending is on
    and a notification channel is ready (Telegram set up and switched on, or push set up with a subscribed device).
 6. **`mergeNew`** (`dedup.ts`), then **`aiFilter`** (`ai-filter.ts`): first the AI's
-   [duplicate check](#ai-runs) on the last 3 days' jobs (two rounds of up to 30 pairs, each pair asked once):
+   [duplicate check](#ai-runs) on the last 3 days' jobs (two rounds of up to 30 pairs, each pair asked once, or again when
+   it was called not the same before an ad of its was read):
    a new job that is a known one under a title its key misses is merged into it, and its queued offer taken
    out of `notify_queue`. Then every new job (announced or not) is judged against the active AI profile.
    Both only if the AI filter is on and `OPENAI_API_KEY` is set; the judging also needs a usable profile.
@@ -148,7 +149,8 @@ A run checks a date range against one profile version ([`lib/ai/runs.ts`](../lib
 
 1. **Duplicates** (phase `dedup`; every scrape run does it too, on the last 3 days, [step 6](#the-scrape-pipeline)): `ai_dup_candidates` proposes pairs of jobs the title key misses (same company
    or one a prefix of the other, similar titles by `pg_trgm`, under 180 days apart, two title keys, an archived job only
-   30+ days from the other). The AI (low effort) decides each pair once (`ai_dup_pairs`); same pairs under 30 days apart
+   30+ days from the other). The AI (low effort) decides each pair once (`ai_dup_pairs`), but a "not the same" decided
+   without a job's ad (a scrape run asks before the new jobs' ads are read) is asked again once that ad is read; same pairs under 30 days apart
    are merged (`jw_merge_jobs`: `job_links`, and the verdicts, application, note, seen and archived marks move to the
    kept job, the earliest). A same pair further apart is a reworded **repost** and its earlier job: not merged, only linked.
 2. **Assessment** (phase `assess`): each job this profile version hasn't judged, 4 per OpenAI call, 3 calls at

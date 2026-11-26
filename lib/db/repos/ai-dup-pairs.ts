@@ -52,7 +52,8 @@ const side = (row: CandidateRow, prefix: 'a' | 'b'): CandidateJob => ({
 
 /**
  * Pairs worth asking about, most alike first: jobs in the range against any job first seen under `maxDays`
- * apart, same or prefix company, similar title, never decided, two title keys (an exact repost's earlier job
+ * apart, same or prefix company, similar title, never decided (or "not the same" without an ad that has been
+ * read since), two title keys (an exact repost's earlier job
  * is known), neither archived when under 30 days apart (pg_trgm; see the function).
  */
 export async function candidates(
@@ -72,15 +73,28 @@ export async function candidates(
   }));
 }
 
-/** Records the AI's decisions; a pair decided again gets the new answer. */
-export async function record(rows: Pick<AiDupPairRow, 'jobIdA' | 'jobIdB' | 'same' | 'reason' | 'model'>[]) {
+/**
+ * Records the AI's decisions, and whether each job's ad was there (a "not the same" without one is proposed
+ * again once it's read; both by default); a pair decided again gets the new answer.
+ */
+export async function record(
+  rows: (Pick<AiDupPairRow, 'jobIdA' | 'jobIdB' | 'same' | 'reason' | 'model'> &
+    Partial<Pick<AiDupPairRow, 'aHadText' | 'bHadText'>>)[],
+) {
   if (!rows.length) return;
   await db()
     .insert(aiDupPairs)
     .values(rows)
     .onConflictDoUpdate({
       target: [aiDupPairs.jobIdA, aiDupPairs.jobIdB],
-      set: { same: sql`excluded.same`, reason: sql`excluded.reason`, model: sql`excluded.model` },
+      set: {
+        same: sql`excluded.same`,
+        reason: sql`excluded.reason`,
+        model: sql`excluded.model`,
+        aHadText: sql`excluded.a_had_text`,
+        bHadText: sql`excluded.b_had_text`,
+        decidedAt: sql`now()`,
+      },
     });
 }
 

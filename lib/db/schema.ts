@@ -98,6 +98,9 @@ export const aiDupPairs = pgTable(
     reason: text('reason'),
     model: text('model'),
     decidedAt: timestamptz('decided_at').notNull().defaultNow(),
+    // false = decided while that job's ad wasn't read yet: a "not the same" is asked again once it is
+    aHadText: boolean('a_had_text').notNull().default(true),
+    bHadText: boolean('b_had_text').notNull().default(true),
   },
   (table) => [
     primaryKey({ name: 'ai_dup_pairs_pkey', columns: [table.jobIdA, table.jobIdB] }),
