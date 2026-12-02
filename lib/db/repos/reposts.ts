@@ -24,7 +24,6 @@ export async function previousJobs(jobIds: string[]): Promise<Map<string, Repost
       from public.offers o
       left join public.job_links l on l.dup_key = o.job_key
     ),
-    began as (select j.job_id, min(j.first_seen) as began from offer_jobs j group by j.job_id),
     -- the AI's "same" pairs that are still two jobs, each way round
     same as (
       select coalesce(la.job_key, d.key_a) as ja, coalesce(lb.job_key, d.key_b) as jb
@@ -42,6 +41,13 @@ export async function previousJobs(jobIds: string[]): Promise<Map<string, Repost
       select s.ja, s.jb from same s where s.ja in (select i.job_id from ids i) and s.ja <> s.jb
       union
       select s.jb, s.ja from same s where s.jb in (select i.job_id from ids i) and s.ja <> s.jb
+    ),
+    -- when each job began, only the linked ones': of every job, the planner takes it for 200 rows and pairs
+    -- them all with each other (3,500 jobs: 12 million pairs, seconds)
+    began as (
+      select j.job_id, min(j.first_seen) as began from offer_jobs j
+      where j.job_id in (select k.job_id from linked k union select k.previous from linked k)
+      group by j.job_id
     )
     select distinct on (k.job_id) k.job_id, k.previous
     from linked k
