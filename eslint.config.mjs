@@ -40,5 +40,6 @@ export default defineConfig([
   },
   // last, so it switches off every stylistic rule that Prettier owns
   prettier,
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'test/fixtures/**', '*.tsbuildinfo']),
+  // .claude/: Claude Code's worktrees, each a full copy of the repo (ESLint doesn't read .gitignore)
+  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'test/fixtures/**', '*.tsbuildinfo', '.claude/**']),
 ]);

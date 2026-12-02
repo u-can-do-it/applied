@@ -19,9 +19,12 @@ import { refusedByBlockingBoard, throughScrapingAnt } from './scraping-ant';
 // A board that turns this server away (its `blocksServer`): a page it refuses is fetched again
 // through ScrapingAnt (lib/scraping-ant.ts).
 
-/** A desktop browser's User-Agent: some boards answer bots with nothing. */
+/**
+ * A desktop browser's User-Agent: some boards answer bots with nothing, and anti-bot rules flag an outdated
+ * browser. Chrome's own reduced form; move it on now and then.
+ */
 export const BROWSER_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
 
 export const MAX_REDIRECTS = 5;
 const PRIVATE = 'Private addresses are not allowed';
@@ -116,7 +119,7 @@ export async function checkUrl(raw: string): Promise<URL> {
   if (isIP(host.replace(/^\[|\]$/g, ''))) return url;
   let addresses: LookupAddress[];
   try {
-    addresses = await dns.promises.lookup(host, { all: true, verbatim: true });
+    addresses = await dns.promises.lookup(host, { all: true, order: 'verbatim' });
   } catch {
     throw new Error(`Can't find ${host} (DNS)`);
   }
@@ -137,6 +140,8 @@ export function checkedLookup(hostname: string, options: dns.LookupOptions, call
   });
 }
 
+// An Agent of the undici package given to Node's own fetch (its bundled undici): test/lib/outbound.test.ts
+// sends a request that way, so a Node whose undici stops taking it fails there, not in production.
 let agent: Agent | undefined;
 const pinnedAgent = () => (agent ??= new Agent({ connect: { lookup: checkedLookup } }));
 

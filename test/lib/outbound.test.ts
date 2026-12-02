@@ -1,6 +1,7 @@
 import type { LookupAddress } from 'node:dns';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { Agent } from 'undici';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from '@/lib/ads/fetch';
 import { fetchPage } from '@/lib/listings/pipeline/fetch';
@@ -211,6 +212,27 @@ describe('a real request to a rebinding name', () => {
       );
       expect(requests).toEqual([]);
     } finally {
+      server.close();
+    }
+  });
+
+  // fetchOutbound hands an Agent from the undici package to Node's own fetch, which bundles an undici of its
+  // own: a Node whose undici no longer speaks the package's dispatcher interface breaks every request in
+  // production (only there is the Agent used). Here first, on the Node of .nvmrc.
+  it("goes through the undici package's Agent with Node's own fetch, answer and all", async () => {
+    const server = createServer((_request, response) => {
+      response.setHeader('content-type', 'text/plain; charset=utf-8');
+      response.end('through the agent');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const agent = new Agent();
+    try {
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/`, { dispatcher: agent } as RequestInit);
+      expect(res.status).toBe(200);
+      expect(await readText(res)).toBe('through the agent');
+    } finally {
+      await agent.close();
       server.close();
     }
   });

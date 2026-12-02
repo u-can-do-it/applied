@@ -1,0 +1,21 @@
+# Pull requests for dependency updates: security fixes whenever an advisory comes out, the rest once a week
+# in two groups (minor and patch only; a major one comes on its own, as it may need code changes). CI checks
+# each like any pull request.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dependencies:
+        dependency-type: production
+        update-types: [minor, patch]
+      dev-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
