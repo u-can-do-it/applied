@@ -94,10 +94,14 @@ async function chat<T>(opts: {
   if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`);
 
   const json = (await res.json()) as {
-    choices?: { message?: { content?: string | null; refusal?: string | null } }[];
+    choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[];
   } | null;
-  const msg = json?.choices?.[0]?.message;
+  const choice = json?.choices?.[0];
+  const msg = choice?.message;
   if (msg?.refusal) throw new Error(`OpenAI refused: ${msg.refusal}`);
+  // the answer stopped at the token limit (the reasoning can use it all up): its JSON is cut off
+  if (choice?.finish_reason === 'length')
+    throw new Error(`OpenAI's answer was cut off at the token limit (${opts.model})`);
   return JSON.parse(msg?.content ?? '{}') as T;
 }
 
