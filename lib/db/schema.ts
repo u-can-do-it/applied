@@ -337,6 +337,19 @@ export const scrapeState = pgTable(
   () => [check('scrape_state_id_check', sql`id`)],
 ).enableRLS();
 
+// The login's wrong passwords in a row (features/login/actions.ts, lib/db/repos/login-attempts.ts): past a
+// few, each attempt waits longer after the one before. One row: there is one password, and a guesser changes
+// addresses at will.
+export const loginAttempts = pgTable(
+  'login_attempts',
+  {
+    id: boolean('id').primaryKey().default(true),
+    failures: integer('failures').notNull().default(0), // wrong passwords since the last right one
+    lastAttemptAt: timestamptz('last_attempt_at'), // the last attempt let through, right or wrong
+  },
+  () => [check('login_attempts_id_check', sql`id`)],
+).enableRLS();
+
 // The offers whose ad was read for the keywords and named none (a board whose cards have no skills:
 // lib/listings/pipeline/ad-check.ts), so the runs that find them again don't read it again. For those
 // keywords only; kept two weeks, longer than a search's {since} looks back.
@@ -478,6 +491,7 @@ export type ScraperRow = typeof scrapers.$inferSelect;
 export type NewScraperRow = typeof scrapers.$inferInsert;
 export type ScrapeSettingsRow = typeof scrapeSettings.$inferSelect;
 export type ScrapeStateRow = typeof scrapeState.$inferSelect;
+export type LoginAttemptsRow = typeof loginAttempts.$inferSelect;
 export type KeywordMissRow = typeof keywordMisses.$inferSelect;
 export type AlertJobRow = typeof alertJobs.$inferSelect;
 export type ScrapeSeedRow = typeof scrapeSeeds.$inferSelect;

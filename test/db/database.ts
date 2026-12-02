@@ -30,6 +30,8 @@ async function emptyTables() {
     restart identity cascade`);
   await db().execute(sql`delete from public.scrape_state`);
   await db().execute(sql`insert into public.scrape_state (id) values (true)`);
+  await db().execute(sql`delete from public.login_attempts`);
+  await db().execute(sql`insert into public.login_attempts (id) values (true)`);
 }
 
 /** Runs SQL as is (setting up a case the app's own code wouldn't make, like an old timestamp). */
