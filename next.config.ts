@@ -8,10 +8,23 @@ const nextConfig: NextConfig = {
   // loaded from node_modules as is, next to Node's own fetch, rather than bundled
   serverExternalPackages: ['undici'],
   partialPrefetching: true,
-  // the service worker: always checked for a new version (it controls every page), and only ever run
-  // as itself (public/sw.js loads nothing)
   headers: () =>
     Promise.resolve([
+      // every response: never shown in another site's frame (a click there would be yours, logged in), no
+      // guessing a file's type from its content, and no address of this app sent to the boards it links to
+      // (the referrer would carry the list's search and filters); nothing here uses a camera, mic or location
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'same-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        ],
+      },
+      // the service worker: always checked for a new version (it controls every page), and only ever run
+      // as itself (public/sw.js loads nothing)
       {
         source: '/sw.js',
         headers: [
