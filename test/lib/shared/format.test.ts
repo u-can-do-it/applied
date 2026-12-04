@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, duration } from '@/lib/shared/format';
+import { ago, duration, monthlyPay } from '@/lib/shared/format';
 
 describe('ago', () => {
   const now = Date.parse('2026-10-03T12:00:00Z');
@@ -23,5 +23,13 @@ describe('duration', () => {
     expect(duration(47 * 3600_000)).toBe('47 h');
     expect(duration(48 * 3600_000)).toBe('2 days');
     expect(duration(10.4 * 24 * 3600_000)).toBe('10 days');
+  });
+});
+
+describe('monthlyPay', () => {
+  it('a range in thousands, marked when the AI estimated it', () => {
+    expect(monthlyPay({ min: 20_000, max: 25_000, stated: true })).toBe('20–25k PLN / month');
+    expect(monthlyPay({ min: 22_500, max: 22_500, stated: true })).toBe('22.5k PLN / month');
+    expect(monthlyPay({ min: 18_000, max: 24_000, stated: false })).toBe('~18–24k PLN / month (estimated)');
   });
 });

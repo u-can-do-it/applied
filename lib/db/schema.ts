@@ -184,6 +184,11 @@ export const aiVerdicts = pgTable(
       .default(sql`'[]'::jsonb`), // [{ "item": "React 4+ yrs", "met": true }, ...]
     hadDescription: boolean('had_description').notNull().default(false), // false = judged on the title only
     bodyLeasing: boolean('body_leasing'), // a software house / body leasing firm; null = judged before it was asked
+    // the monthly pay in PLN, as the ad or the board states it, or the AI's estimate when neither does
+    // (salaryStated false); all null = judged before it was asked
+    salaryMin: integer('salary_min'),
+    salaryMax: integer('salary_max'),
+    salaryStated: boolean('salary_stated'),
     createdAt: createdAt(),
   },
   (table) => [

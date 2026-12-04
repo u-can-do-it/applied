@@ -55,6 +55,13 @@ describe('formatNotification', () => {
     );
   });
 
+  it('the monthly pay under the score, marked when the AI estimated it', () => {
+    const pay = (salary: { min: number; max: number; stated: boolean }) =>
+      text({ matched: [offer({ title: 'T', url: 'u', verdict: { score: 80, summary: 'ok', salary } })] });
+    expect(pay({ min: 20_000, max: 25_000, stated: true })).toContain('\n✦ 80% · ok\n💰 20–25k PLN / month\nu');
+    expect(pay({ min: 18_000, max: 22_000, stated: false })).toContain('\n💰 ~18–22k PLN / month (estimated)\nu');
+  });
+
   it('one message for the whole batch, one block per board in board order', () => {
     const jj = many(7, { src: 'justjoin' });
     const bd = many(2, { src: 'bulldog' });

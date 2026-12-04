@@ -3,6 +3,7 @@ import { hmac } from './hmac';
 import { env } from './env';
 import type { Queued } from './db/repos/notify-queue';
 import type { Outgoing } from './channels/types';
+import { monthlyPay } from './shared/format';
 
 // Telegram bot: the messages about new offers (one of the notification channels, lib/channels), and
 // the /mute /resume /send /status commands (they arrive at /api/telegram once the webhook is
@@ -52,8 +53,9 @@ const plural = (count: number) => `${count} new offer${count === 1 ? '' : 's'}`;
 
 const offerText = (offer: Outgoing) => {
   const where = offer.remote ? 'zdalnie' : offer.location || 'stacjonarnie';
+  const salary = offer.verdict?.salary ? `\n💰 ${monthlyPay(offer.verdict.salary)}` : '';
   const ai = offer.verdict
-    ? `\n✦ ${offer.verdict.score}%${offer.verdict.summary ? ` · ${offer.verdict.summary.slice(0, 160)}` : ''}`
+    ? `\n✦ ${offer.verdict.score}%${offer.verdict.summary ? ` · ${offer.verdict.summary.slice(0, 160)}` : ''}${salary}`
     : '';
   return `🆕 ${offer.title}\n${[offer.company, offer.seniority, where].filter(Boolean).join(' · ')}${ai}\n${offer.url}`;
 };

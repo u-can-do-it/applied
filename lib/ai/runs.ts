@@ -10,19 +10,16 @@ import {
 } from './run-state';
 import { isPaused } from './run-view';
 import { AI_RUN_LOCK_MS, SLICE_MS } from '../budgets';
-import * as detailsRepo from '../db/repos/offer-details';
 import * as offersRepo from '../db/repos/offers';
 import * as runsRepo from '../db/repos/ai-runs';
 import * as verdictsRepo from '../db/repos/ai-verdicts';
+import { adsForAi } from './ads-for-ai';
 import { mergeDuplicatesRound } from './merge-duplicates';
-import { assessOffers, type OfferForAi } from './openai';
+import { assessOffers, type OfferForAi, type Salary } from './openai';
 import { getProfile, type Profile, type ProfileWithFile } from './profiles';
-import { adForAi, scrapeOffer } from '../ads';
 import type { ReadOptions } from '../ads/details';
-import { hasAny } from '../application-details';
 import { log } from '../log';
 import { message } from '../shared/errors';
-import { mapLimit } from '../shared/map-limit';
 
 // Manual AI runs: "check every offer in this date range that this profile hasn't judged yet".
 // Phase 1 asks the AI about likely duplicates in the range (low effort) and merges them;
@@ -87,6 +84,13 @@ export async function startRun(profile: Profile, range: Range): Promise<AiRun> {
   });
 }
 
+/** An assessment's salary as ai_verdicts keeps it; all null when the AI gave none. */
+const salaryColumns = (salary: Salary | null) => ({
+  salaryMin: salary?.min ?? null,
+  salaryMax: salary?.max ?? null,
+  salaryStated: salary?.stated ?? null,
+});
+
 // ---- worker ----------------------------------------------------------------------------
 
 const takeLock = (runId: string) =>
@@ -101,53 +105,6 @@ const pendingRows = (run: AiRun, limit: number): Promise<Pending[]> =>
   verdictsRepo.unjudgedJobs({ id: run.profileId, version: run.version }, { gte: run.rangeGte, lt: run.rangeLt }, limit);
 
 /**
- * Ad text for each job, by job id: cached in offer_details, else scraped from its offers (earliest
- * first, aggregators last; a job's offers one after another, a few jobs at once).
- */
-async function descriptions(jobs: Pending[], read?: ReadOptions): Promise<Map<string, string | null>> {
-  const offers = jobs.flatMap((job) => job.offers);
-  const cached = new Map<string, detailsRepo.Details>();
-  for (const details of await detailsRepo.forOffers(offers)) cached.set(`${details.src}\u0001${details.id}`, details);
-
-  const out = new Map<string, string | null>();
-  const toStore: detailsRepo.Details[] = [];
-  await mapLimit(jobs, ADS_PARALLEL, async (job) => {
-    let text: string | null = null;
-    for (const offer of job.offers) {
-      const hit = cached.get(`${offer.src}\u0001${offer.id}`);
-      if (hit) {
-        if (hit.status === 'ok' && hit.description) {
-          text = adForAi(hit.description); // the window's is complete
-          break;
-        }
-        continue; // known to have no ad text
-      }
-      try {
-        const scraped = await scrapeOffer(offer, read);
-        toStore.push({
-          src: offer.src,
-          id: offer.id,
-          description: scraped.status === 'ok' ? scraped.text : null,
-          status: scraped.status,
-          details: hasAny(scraped.details) ? scraped.details : null,
-        });
-        if (scraped.status === 'ok') {
-          text = scraped.text;
-          break;
-        }
-      } catch {
-        // network / HTTP error: not stored, so a later run tries again
-      }
-    }
-    out.set(job.jobId, text);
-  });
-  await detailsRepo.save(toStore).catch((error: unknown) => {
-    log.warn('AI run: caching ad texts failed', { offers: toStore.length, error });
-  });
-  return out;
-}
-
-/**
  * Judges the batch's jobs whose ad could be read; the rest wait for it (`waiting`), never judged on
  * their title alone. `beforeAsk`: right before the OpenAI call (an AI run renews its lock there).
  */
@@ -157,21 +114,22 @@ async function assessBatch(
   beforeAsk?: () => Promise<void>,
   read?: ReadOptions,
 ) {
-  const texts = await descriptions(batch, read);
+  const texts = await adsForAi(batch, ADS_PARALLEL, read);
   const readable = batch.flatMap((job) => {
-    const description = texts.get(job.jobId);
-    return description ? [{ job, description }] : [];
+    const ad = texts.get(job.jobId);
+    return ad ? [{ job, ad }] : [];
   });
   const waiting = batch.filter((job) => !texts.get(job.jobId)).map((job) => job.jobId);
   if (!readable.length) return { saved: 0, answered: new Set<string>(), waiting };
   const file = profile.fileName && profile.fileText ? { name: profile.fileName, text: profile.fileText } : null;
-  const input: OfferForAi[] = readable.map(({ job, description }, i) => ({
+  const input: OfferForAi[] = readable.map(({ job, ad }, i) => ({
     n: i + 1,
     title: job.title,
     company: job.company,
     seniority: job.seniority,
     remote: job.remote,
-    description,
+    salary: ad.salary,
+    description: ad.text,
   }));
   await beforeAsk?.();
   const assessments = await assessOffers(profile.prompt, file, input);
@@ -185,6 +143,7 @@ async function assessBatch(
     checks: assessment.checks,
     hadDescription: true,
     bodyLeasing: assessment.bodyLeasing,
+    ...salaryColumns(assessment.salary),
   }));
   await verdictsRepo.save(rows);
   return { saved: rows.length, answered: new Set(rows.map((row) => row.jobId)), waiting };
@@ -213,7 +172,9 @@ export async function assessOne(
     hadDescription: true,
     bodyLeasing: assessment.bodyLeasing,
   };
-  await verdictsRepo.save([{ profileId: profile.id, version: profile.version, jobId, ...fit }]);
+  await verdictsRepo.save([
+    { profileId: profile.id, version: profile.version, jobId, ...fit, ...salaryColumns(assessment.salary) },
+  ]);
   return fit;
 }
 

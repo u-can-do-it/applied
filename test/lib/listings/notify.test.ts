@@ -78,6 +78,37 @@ describe('notify', () => {
     expect(batch.unmatched.map((offer) => offer.id)).toEqual(['2']);
   });
 
+  it('sends the matches paying the minimum salary or more (stated or estimated), with their pay; counts the rest', async () => {
+    const four = [row('1'), row('2'), row('3'), row('4')];
+    vi.mocked(queueRepo.list).mockResolvedValue(four);
+    vi.mocked(queueRepo.claim).mockResolvedValue(four);
+    vi.mocked(settingsRepo.get).mockResolvedValueOnce({ ...DEFAULT_SETTINGS, notifyMinSalary: 20_000 });
+    vi.mocked(activeChannels).mockResolvedValue([channel]);
+    vi.mocked(deliver).mockResolvedValue({ unsent: [], errors: [] });
+    const verdict = (salaryMin: number | null, salaryMax: number | null, salaryStated: boolean | null) => ({
+      match: true,
+      score: 80,
+      summary: 'fits',
+      salaryMin,
+      salaryMax,
+      salaryStated,
+    });
+    const verdicts = new Map([
+      ['job-1', verdict(15_000, 20_000, true)], // its range reaches it
+      ['job-2', verdict(12_000, 16_000, false)], // the estimate doesn't
+      ['job-3', verdict(null, null, null)], // judged before the salary was asked: not held back
+      ['job-4', verdict(18_000, 19_999, true)],
+    ]);
+    vi.mocked(assessJobs).mockResolvedValue({ verdicts } as unknown as Awaited<ReturnType<typeof assessJobs>>);
+    expect(await notify()).toEqual({ sent: 2, matched: 2 });
+    const batch = vi.mocked(deliver).mock.calls[0][1];
+    expect(batch.matched.map((offer) => [offer.id, offer.verdict?.salary])).toEqual([
+      ['1', { min: 15_000, max: 20_000, stated: true }],
+      ['3', null],
+    ]);
+    expect(batch.unmatched.map((offer) => offer.id)).toEqual(['2', '4']);
+  });
+
   it('the AI profile couldn’t be read: the offers wait for the AI, not sent as if there were no filter', async () => {
     vi.mocked(aiProfile).mockRejectedValue(new Error('profiles: connection refused'));
     vi.mocked(activeChannels).mockResolvedValue([channel]);

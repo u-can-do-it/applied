@@ -267,6 +267,13 @@
       "when": 1796241022926,
       "tag": "0037_login_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796425328043,
+      "tag": "0038_verdict_salary",
+      "breakpoints": true
     }
   ]
 }

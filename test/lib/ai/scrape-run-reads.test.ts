@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.mocked(verdictsRepo.save).mockResolvedValue(undefined);
   vi.mocked(scrapeOffer).mockResolvedValue({ status: 'ok', text: AD, details: {} });
   vi.mocked(assessOffers).mockResolvedValue([
-    { n: 1, match: true, score: 80, summary: 'React', checks: [], bodyLeasing: false },
+    { n: 1, match: true, score: 80, summary: 'React', checks: [], bodyLeasing: false, salary: null },
   ]);
 });
 
@@ -60,5 +60,27 @@ describe("a scrape run's AI check", () => {
     await assessJobs(profile, [job.jobId], Date.now() + 60_000);
     expect(scrapeOffer).toHaveBeenCalledExactlyOnceWith(LINKEDIN, { viaScrapingAnt: true, scrapingAntTries: 1 });
     expect(verdictsRepo.save).toHaveBeenCalledWith([expect.objectContaining({ jobId: job.jobId, score: 80 })]);
+  });
+
+  it('the AI gets the salary the board states besides the ad, and its monthly pay is kept with the verdict', async () => {
+    const salary = '20 000–25 000 PLN / month (B2B)';
+    vi.mocked(offersRepo.jobsById).mockResolvedValue([job] as never);
+    vi.mocked(scrapeOffer).mockResolvedValue({ status: 'ok', text: AD, details: { salary } });
+    vi.mocked(assessOffers).mockResolvedValue([
+      {
+        n: 1,
+        match: true,
+        score: 80,
+        summary: 'React',
+        checks: [],
+        bodyLeasing: false,
+        salary: { stated: true, min: 20_000, max: 25_000 },
+      },
+    ]);
+    await assessJobs(profile, [job.jobId], Date.now() + 60_000);
+    expect(assessOffers).toHaveBeenCalledWith('React', null, [expect.objectContaining({ salary, description: AD })]);
+    expect(verdictsRepo.save).toHaveBeenCalledWith([
+      expect.objectContaining({ salaryMin: 20_000, salaryMax: 25_000, salaryStated: true }),
+    ]);
   });
 });

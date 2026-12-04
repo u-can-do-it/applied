@@ -13,6 +13,18 @@ import { offerKey } from './model';
 
 type QueuedAt = queueRepo.QueuedAt;
 
+/**
+ * The job's monthly pay reaches the minimum: the top of its range, as stated or else as the AI estimated
+ * it. A verdict from before the AI was asked has none, and isn't held back for it; 0 = pay doesn't matter.
+ */
+export const paysEnough = (verdict: Verdict, minSalary: number) =>
+  !minSalary || verdict.salaryMax === null || verdict.salaryMax >= minSalary;
+
+const salaryOf = (verdict: Verdict) =>
+  verdict.salaryMin !== null && verdict.salaryMax !== null
+    ? { min: verdict.salaryMin, max: verdict.salaryMax, stated: verdict.salaryStated ?? false }
+    : null;
+
 // Step 7, notify: what waits in the queue goes to every notification channel (Telegram, push;
 // lib/channels), the AI's matches listed. Also called on its own: "Send now" in Settings and /send
 // in Telegram.
@@ -78,9 +90,9 @@ export async function notify(opts: { manual?: boolean; deadline?: number } = {})
     const verdict = profile && row.jobId ? verdicts.get(row.jobId) : undefined;
     if (!filtering) matched.push(row);
     else if (!verdict) unchecked.push(row);
-    // a match under the notifications' minimum fit is counted with the others, not listed
-    else if (verdict.match && verdict.score >= settings.notifyMinFit)
-      matched.push({ ...row, verdict: { score: verdict.score, summary: verdict.summary } });
+    // a match under the notifications' minimum fit or salary is counted with the others, not listed
+    else if (verdict.match && verdict.score >= settings.notifyMinFit && paysEnough(verdict, settings.notifyMinSalary))
+      matched.push({ ...row, verdict: { score: verdict.score, summary: verdict.summary, salary: salaryOf(verdict) } });
     else unmatched.push(row);
   }
   const delivery = await deliver(channels, {

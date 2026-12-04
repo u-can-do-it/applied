@@ -19,3 +19,13 @@ export function duration(ms: number) {
   if (min < 48 * 60) return `${Math.round(min / 60)} h`;
   return `${Math.round(min / 1440)} days`;
 }
+
+/** "22.5k" PLN, or the amount itself under a thousand */
+const thousands = (pln: number) => (pln >= 1000 ? `${Math.round(pln / 100) / 10}k` : String(pln));
+
+/** A monthly pay: "20–25k PLN / month", "~20–25k PLN / month (estimated)" when the AI estimated it. */
+export function monthlyPay(salary: { min: number; max: number; stated: boolean }) {
+  const [low, high] = [thousands(salary.min), thousands(salary.max)];
+  const range = low === high ? high : `${low.replace(/k$/, '')}–${high}`;
+  return salary.stated ? `${range} PLN / month` : `~${range} PLN / month (estimated)`;
+}

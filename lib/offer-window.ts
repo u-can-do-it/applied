@@ -4,7 +4,7 @@ import * as jobNotesRepo from './db/repos/job-notes';
 import * as offersRepo from './db/repos/offers';
 import * as settingsRepo from './db/repos/scrape-settings';
 import { adForAi, readJobPage, scrapeOfferFull } from './ads';
-import { isAdText, workModeOf, type JobDetails, type OfferLink } from './ads/details';
+import { isAdText, remoteAndPay, type JobDetails, type OfferLink } from './ads/details';
 import { extractJob, type ExtractedJob } from './ai/openai';
 import { fitOf, getProfile, isUsable, listProfiles, type Fit } from './ai/profiles';
 import { assessOne } from './ai/runs';
@@ -192,12 +192,11 @@ export async function assessJobFit(jobId: string): Promise<Fit> {
   if (!isUsable(active)) throw new Error('No AI profile to check it with: set one up in Settings → AI filter.');
   const [profile, ad] = await Promise.all([getProfile(active.id), adOf(job.offers)]);
   if (!profile) throw new Error('That AI profile no longer exists.');
-  const mode = workModeOf(ad.details);
   const fit = await assessOne(profile, jobId, {
     title: job.title,
     company: job.company,
     seniority: job.seniority,
-    remote: mode ? mode === 'remote' : job.remote,
+    ...remoteAndPay(ad.details, job.remote),
     description: ad.contentStatus === 'ok' && ad.content ? adForAi(ad.content) : null,
   });
   if (!fit) throw new Error('The AI gave no answer: try again.');

@@ -34,6 +34,15 @@ export const isWorkMode = (value: unknown): value is WorkMode => WORK_MODES.incl
 export const workModeOf = (details: JobDetails | null | undefined): WorkMode | undefined =>
   details?.workMode ?? (details?.remote ? 'remote' : undefined);
 
+/**
+ * What the AI is told about a job from its board's details: fully remote or not (`remote` when they don't
+ * say), and the pay they state.
+ */
+export function remoteAndPay(details: JobDetails | null | undefined, remote: boolean | null) {
+  const mode = workModeOf(details);
+  return { remote: mode ? mode === 'remote' : remote, salary: details?.salary ?? null };
+}
+
 /** "Remote", "Hybrid (2 office / 3 home)", "On-site"; undefined when the ad doesn't say. */
 export function workModeText(details: JobDetails | null | undefined) {
   const mode = workModeOf(details);

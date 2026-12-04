@@ -11,7 +11,14 @@ import { Switch } from '@/components/ui/switch';
 import { BUTTONS, PANEL, SMALL, SUBHEAD } from '@/features/scraping/panel-styles';
 import { ScrapeButton } from '@/features/scraping/scrape-button';
 import { Input } from '@/components/ui/input';
-import { sendQueueAction, setAiFilterAction, setMutedAction, setNotifyAction, setNotifyMinFitAction } from './actions';
+import {
+  sendQueueAction,
+  setAiFilterAction,
+  setMutedAction,
+  setNotifyAction,
+  setNotifyMinFitAction,
+  setNotifyMinSalaryAction,
+} from './actions';
 import { NotificationsHelp } from './notifications-help';
 import { PushDevice } from './push-device';
 
@@ -38,10 +45,10 @@ export function NotificationsPanel({
   muted: boolean;
   queued: number;
   /**
-   * the AI filter: on in settings, the matches' minimum fit to be sent, the active profile (if usable),
-   * whether OPENAI_API_KEY is set
+   * the AI filter: on in settings, the matches' minimum fit and monthly salary (PLN) to be sent, the
+   * active profile (if usable), whether OPENAI_API_KEY is set
    */
-  ai: { on: boolean; minFit: number; profile: string | null; keySet: boolean };
+  ai: { on: boolean; minFit: number; minSalary: number; profile: string | null; keySet: boolean };
   /** TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set, and "Send to Telegram" is on */
   telegram: boolean;
   /** the VAPID public key (null: push isn't set up), and the subscribed devices' endpoints */
@@ -155,6 +162,7 @@ export function NotificationsPanel({
                 : 'On: only the matches are sent, with their fit.'}
         </p>
         {view.aiOn && <NotifyMinFit key={ai.minFit} minFit={ai.minFit} run={act.run} />}
+        {view.aiOn && <NotifyMinSalary key={ai.minSalary} minSalary={ai.minSalary} run={act.run} />}
         <ActionError error={act.error} />
       </CardContent>
     </Card>
@@ -200,6 +208,50 @@ function NotifyMinFit({ minFit, run }: { minFit: number; run: ReturnType<typeof 
       <span className="basis-full text-xs text-muted-foreground">
         The ones under it are only counted in Telegram’s message, and a push comes only when one is at it. Empty or 0:
         every match is sent.
+      </span>
+    </form>
+  );
+}
+
+/**
+ * The matches' minimum monthly salary (PLN) to be sent: the pay the offer states, else the AI's estimate;
+ * the ones under it are only counted. Saved like the minimum fit; empty or 0: pay doesn't matter.
+ */
+function NotifyMinSalary({ minSalary, run }: { minSalary: number; run: ReturnType<typeof useAction>['run'] }) {
+  const id = useId();
+  const [text, setText] = useState(minSalary ? String(minSalary) : '');
+  const changed = Number(text || 0) !== minSalary;
+  return (
+    <form
+      className="mt-2 ml-10 flex flex-wrap items-center gap-2 text-sm"
+      noValidate // the action's schema says what's wrong
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (changed) run(() => setNotifyMinSalaryAction({ minSalary: Number(text || 0) }));
+      }}
+    >
+      <label htmlFor={id}>Send only matches paying</label>
+      <Input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={0}
+        step={1000}
+        placeholder="0"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        className="h-8 w-28"
+      />
+      <span>PLN a month or more</span>
+      {changed && (
+        <Button type="submit" variant="outline" size="sm">
+          Save
+        </Button>
+      )}
+      <span className="basis-full text-xs text-muted-foreground">
+        The top of the offer’s range, as it states it; when it states none, the AI’s estimate (marked “estimated” in
+        Telegram). The amounts as given, B2B or not. Offers judged before this was asked aren’t held back. Empty or 0:
+        pay doesn’t matter.
       </span>
     </form>
   );

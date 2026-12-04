@@ -13,9 +13,13 @@ export type OfferForAi = {
   company: string | null;
   seniority: string | null;
   remote: boolean | null;
+  /** what the board says the pay is, when it says it apart from the ad text ("20 000–25 000 PLN / month (B2B)") */
+  salary?: string | null;
   description: string; // the ad text: an offer without one is never sent (it waits until its ad can be read)
 };
 export type Check = { item: string; met: boolean };
+/** The monthly pay in PLN: as the offer states it (`stated`), else the AI's estimate. */
+export type Salary = { stated: boolean; min: number; max: number };
 export type Assessment = {
   n: number;
   match: boolean;
@@ -23,6 +27,7 @@ export type Assessment = {
   summary: string;
   checks: Check[];
   bodyLeasing: boolean;
+  salary: Salary;
 };
 
 export type JobForAi = {
@@ -117,11 +122,12 @@ const ASSESS_SCHEMA = strictObject({
       summary: { type: 'string' },
       checks: { type: 'array', items: strictObject({ item: { type: 'string' }, met: { type: 'boolean' } }) },
       bodyLeasing: { type: 'boolean' },
+      salary: strictObject({ stated: { type: 'boolean' }, min: { type: 'integer' }, max: { type: 'integer' } }),
     }),
   },
 });
 
-const ASSESS_SYSTEM = `You assess job offers for one candidate. Each offer has a title, company, seniority, "remote" (false = hybrid or office in Warsaw) and the full ad text.
+const ASSESS_SYSTEM = `You assess job offers for one candidate. Each offer has a title, company, seniority, "remote" (false = hybrid or office in Warsaw), sometimes "salary" (what the job board states besides the ad) and the full ad text.
 For every offer, by its "n":
 - match: true if the offer satisfies the candidate's CRITERIA. Reject only on a clear conflict; when the information isn't enough to decide, accept.
 - score: 0-100, how well the candidate's skills and experience (from the CRITERIA and the CANDIDATE FILE) cover the offer's key requirements. Must-haves weigh more than nice-to-haves.
@@ -129,6 +135,8 @@ For every offer, by its "n":
   A check is something the OFFER asks for, never something taken from the candidate's CRITERIA or CANDIDATE FILE: the candidate's skills are what you compare against, not requirements. Don't name a technology the offer doesn't name.
 - summary: one sentence, max 20 words, on the main reason for the score.
 - bodyLeasing: true if the employer is a software house, IT outsourcing / consulting / staffing firm or recruitment agency that would hire the candidate out to its client's project (body leasing, staff augmentation, outstaffing, contracting, "for our client", "projekt dla klienta"), rather than hiring for its own product or in-house team. A known one counts even when the ad doesn't say so (e.g. Scalo, ITDS, 7N, Experis, Andersen, Billennium, Square One Resources, emagine). False for product companies, in-house IT teams and when unclear. It doesn't change match or score.
+- salary: the monthly pay in PLN, { stated, min, max }. stated = true when the ad text or the offer's "salary" gives a pay: min and max are that range (one figure: min = max), converted to PLN per month: hourly × 168, daily × 21, yearly ÷ 12, another currency at today's approximate rate. Several (e.g. B2B and permanent): the one with the highest max. Take the amounts as given (B2B net or gross), don't convert between contracts.
+  stated = false when neither gives one: estimate the range this job likely pays from its title, seniority, tech stack, company and location, on the Polish market (or the employer's own when it hires remotely from abroad), as a B2B monthly rate when the contract isn't known. Always give a range, never 0. It doesn't change match or score.
 Write summary and check labels in the language the CRITERIA are written in, even when the offer is in another language.`;
 
 function describeOffer(offer: OfferForAi) {
@@ -138,6 +146,7 @@ function describeOffer(offer: OfferForAi) {
     company: offer.company,
     seniority: offer.seniority,
     remote: offer.remote,
+    ...(offer.salary ? { salary: offer.salary } : {}),
   });
   return `### OFFER ${offer.n}\n${head}\nAD TEXT:\n${offer.description}`;
 }
@@ -173,8 +182,18 @@ export async function assessOffers(
         .slice(0, 12)
         .map((check) => ({ item: String(check.item).slice(0, 80), met: Boolean(check.met) })),
       bodyLeasing: Boolean(result.bodyLeasing),
+      salary: salaryOf(result.salary),
       /* eslint-enable @typescript-eslint/no-unnecessary-type-conversion, @typescript-eslint/no-unnecessary-condition */
     }));
+}
+
+/** The model's salary, whole PLN within reason, min ≤ max; null when it left it out or gave nonsense. */
+function salaryOf(salary: Partial<Salary> | null | undefined): Salary | null {
+  const amount = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.min(Math.round(value), 10_000_000) : null;
+  const amounts = [amount(salary?.min), amount(salary?.max)].filter((value) => value !== null);
+  if (!amounts.length) return null;
+  return { stated: Boolean(salary?.stated), min: Math.min(...amounts), max: Math.max(...amounts) };
 }
 
 // ---- duplicates --------------------------------------------------------------------------

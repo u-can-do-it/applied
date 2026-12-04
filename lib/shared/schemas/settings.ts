@@ -34,6 +34,8 @@ const flag = (fallback: boolean) => z.catch(z.boolean(), fallback);
 const zoneOrNone = z.catch(z.string().check(z.refine(isTimeZone)), '');
 
 const defaults = DEFAULT_SETTINGS;
+/** the highest minimum monthly salary (PLN) Settings takes */
+export const MAX_SALARY = 1_000_000;
 /** The settings as stored (any shape, maybe from an older version): what's missing or wrong is the default. */
 export const storedSettingsSchema: z.ZodMiniType<ScrapeSettings> = z.catch(
   z.object({
@@ -51,6 +53,7 @@ export const storedSettingsSchema: z.ZodMiniType<ScrapeSettings> = z.catch(
     notify: flag(defaults.notify),
     aiFilter: flag(defaults.aiFilter),
     notifyMinFit: z.catch(z.int().check(z.minimum(0), z.maximum(100)), defaults.notifyMinFit),
+    notifyMinSalary: z.catch(z.int().check(z.minimum(0), z.maximum(MAX_SALARY)), defaults.notifyMinSalary),
     telegramEnabled: flag(defaults.telegramEnabled),
     timeZone: zoneOrNone,
     browserTimeZone: zoneOrNone,
@@ -90,6 +93,12 @@ export const filtersSchema = z.object({
 /** A minimum AI fit: the offers list's (set on Offers) or the notifications'; 0 clears it. */
 const FIT = 'A fit is 0–100%.';
 export const minFitSchema = z.object({ minFit: z.int({ error: FIT }).check(z.minimum(0, FIT), z.maximum(100, FIT)) });
+
+/** The notifications' minimum monthly pay in PLN; 0 clears it. */
+const SALARY = `A monthly salary is 0–${MAX_SALARY.toLocaleString('en')} PLN, in whole złoty.`;
+export const minSalarySchema = z.object({
+  minSalary: z.int({ error: SALARY }).check(z.minimum(0, SALARY), z.maximum(MAX_SALARY, SALARY)),
+});
 
 export const pausedSchema = z.object({ paused: z.boolean() });
 export const switchSchema = z.object({ on: z.boolean() });

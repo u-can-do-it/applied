@@ -94,6 +94,7 @@ async function Settings() {
   const ai = {
     on: data.settings.aiFilter,
     minFit: data.settings.notifyMinFit,
+    minSalary: data.settings.notifyMinSalary,
     profile: isUsable(active) ? active.name : null,
     keySet: Boolean(env.OPENAI_API_KEY),
   };

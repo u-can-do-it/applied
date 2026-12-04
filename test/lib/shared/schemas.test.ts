@@ -15,6 +15,7 @@ import { scraperSchema, type ScraperForm } from '@/lib/shared/schemas/scrapers';
 import {
   filtersSchema,
   minFitSchema,
+  minSalarySchema,
   scheduleSchema,
   storedSettingsSchema,
   timeZoneSchema,
@@ -208,7 +209,23 @@ describe('minFitSchema', () => {
   });
 });
 
+describe('minSalarySchema', () => {
+  it('takes a whole monthly salary in PLN, 0 clearing it', () => {
+    expect(minSalarySchema.parse({ minSalary: 20_000 })).toEqual({ minSalary: 20_000 });
+    expect(minSalarySchema.parse({ minSalary: 0 })).toEqual({ minSalary: 0 });
+    for (const minSalary of [-1, 1_000_001, 20_000.5, Number.NaN])
+      expect(problem(minSalarySchema, { minSalary })).toBe('A monthly salary is 0–1,000,000 PLN, in whole złoty.');
+  });
+});
+
 describe('storedSettingsSchema', () => {
+  it('reads no minimum salary in a row saved before it existed, or one out of range', () => {
+    const { notifyMinSalary: _, ...older } = DEFAULT_SETTINGS;
+    expect(storedSettingsSchema.parse(older).notifyMinSalary).toBe(0);
+    expect(storedSettingsSchema.parse({ ...older, notifyMinSalary: -5 }).notifyMinSalary).toBe(0);
+    expect(storedSettingsSchema.parse({ ...older, notifyMinSalary: 25_000 }).notifyMinSalary).toBe(25_000);
+  });
+
   it('reads no minimum fit in a row saved before it existed, or one out of range', () => {
     const { minFit: _, ...older } = DEFAULT_SETTINGS;
     expect(storedSettingsSchema.parse(older).minFit).toBe(0);

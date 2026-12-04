@@ -10,7 +10,7 @@ import * as offersRepo from './db/repos/offers';
 import * as repostsRepo from './db/repos/reposts';
 import type { NewApplicationRow } from './db/schema';
 import { scrapeOfferFull } from './ads';
-import { workModeOf, type JobDetails } from './ads/details';
+import { remoteAndPay, type JobDetails } from './ads/details';
 import { getProfile, isUsable, listProfiles, type Fit } from './ai/profiles';
 import { assessOne } from './ai/runs';
 import {
@@ -223,12 +223,11 @@ export async function assessFit(jobId: string): Promise<Fit> {
   if (!isUsable(active)) throw new Error('No AI profile to check it with: set one up in Settings → AI filter.');
   const [profile, job] = await Promise.all([getProfile(active.id), findJob(jobId).catch(() => null)]);
   if (!profile) throw new Error('That AI profile no longer exists.');
-  const mode = workModeOf(app.details);
   const fit = await assessOne(profile, jobId, {
     title: app.title,
     company: app.company,
     seniority: job?.seniority ?? null,
-    remote: mode ? mode === 'remote' : (job?.remote ?? null),
+    ...remoteAndPay(app.details, job?.remote ?? null),
     description: app.contentStatus === 'ok' && app.content ? app.content : null,
   });
   if (!fit) throw new Error('The AI gave no answer: try again.');

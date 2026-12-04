@@ -10,7 +10,8 @@ import { inRange, type Job } from './offers';
 type ProfileVersion = { id: string; version: number };
 type Range = { gte?: string | null; lt?: string | null };
 
-export type Verdict = Pick<AiVerdictRow, 'match' | 'score' | 'summary'>;
+/** With the monthly pay in PLN, stated or estimated (null: judged before it was asked). */
+export type Verdict = Pick<AiVerdictRow, 'match' | 'score' | 'summary' | 'salaryMin' | 'salaryMax' | 'salaryStated'>;
 /**
  * A verdict with its reasons: the requirement checklist, and whether the ad text was there; and
  * whether it's a software house's / body leasing firm's job.
@@ -26,6 +27,9 @@ export async function forJobs(profile: ProfileVersion, jobIds: string[]): Promis
       match: aiVerdicts.match,
       score: aiVerdicts.score,
       summary: aiVerdicts.summary,
+      salaryMin: aiVerdicts.salaryMin,
+      salaryMax: aiVerdicts.salaryMax,
+      salaryStated: aiVerdicts.salaryStated,
     })
     .from(aiVerdicts)
     .where(
@@ -56,8 +60,12 @@ export async function ofJob(profile: ProfileVersion, jobId: string): Promise<Fit
   return first(rows);
 }
 
+type SalaryColumns = 'salaryMin' | 'salaryMax' | 'salaryStated';
+/** A verdict to save; without the salary, it has none. */
+export type NewVerdict = Omit<AiVerdictRow, 'createdAt' | SalaryColumns> & Partial<Pick<AiVerdictRow, SalaryColumns>>;
+
 /** Saves them; a job judged again by the same profile version gets the new verdict. */
-export async function save(rows: Omit<AiVerdictRow, 'createdAt'>[]) {
+export async function save(rows: NewVerdict[]) {
   if (!rows.length) return;
   await db()
     .insert(aiVerdicts)
@@ -71,6 +79,9 @@ export async function save(rows: Omit<AiVerdictRow, 'createdAt'>[]) {
         checks: sql`excluded.checks`,
         hadDescription: sql`excluded.had_description`,
         bodyLeasing: sql`excluded.body_leasing`,
+        salaryMin: sql`excluded.salary_min`,
+        salaryMax: sql`excluded.salary_max`,
+        salaryStated: sql`excluded.salary_stated`,
       },
     });
 }

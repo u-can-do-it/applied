@@ -3,7 +3,14 @@ import type { Queued } from '../db/repos/notify-queue';
 // What a notification channel (Telegram, push) gets and answers. lib/channels/index.ts lists them.
 
 /** An offer to announce; with the AI filter, its verdict. */
-export type Outgoing = Queued & { verdict?: { score: number; summary: string | null } };
+export type Outgoing = Queued & {
+  verdict?: {
+    score: number;
+    summary: string | null;
+    /** the monthly pay in PLN, as stated or (stated false) estimated; null: not known */
+    salary?: { min: number; max: number; stated: boolean } | null;
+  };
+};
 
 /** One send's worth of new offers, as every channel gets it. */
 export type Batch = {

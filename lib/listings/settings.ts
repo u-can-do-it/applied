@@ -31,6 +31,11 @@ export type ScrapeSettings = {
   aiFilter: boolean;
   /** with aiFilter: a match scored under this (%) isn't sent either, only counted; 0 = every match is sent */
   notifyMinFit: number;
+  /**
+   * with aiFilter: a match whose monthly pay (PLN) doesn't reach this isn't sent either, only counted; the
+   * pay as the offer states it, else the AI's estimate; 0 = pay doesn't matter
+   */
+  notifyMinSalary: number;
   /** Telegram gets new offers and answers commands; off keeps the bot and its webhook, silent */
   telegramEnabled: boolean;
   /** the app's time zone (days, times, date filters, the hours above), as picked in Settings; '' = none picked yet */
@@ -57,6 +62,7 @@ export const DEFAULT_SETTINGS: ScrapeSettings = {
   notify: true,
   aiFilter: true,
   notifyMinFit: 0,
+  notifyMinSalary: 0,
   telegramEnabled: true,
   timeZone: '',
   browserTimeZone: '',
