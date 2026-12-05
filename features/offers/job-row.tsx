@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ExternalLinkIcon, NotebookPenIcon, SparklesIcon, TextSearchIcon } from 'lucide-react';
 import { workModeOf, workModeText, type JobDetails } from '@/lib/ads/details';
 import { cn } from '@/lib/shared/cn';
+import { ESTIMATED_PAY, monthlyPay, type Pay } from '@/lib/shared/format';
 import { marksWithin, type Marks, type Snippet } from '@/lib/shared/search';
 import { isRejected, outcomeLabel, type WithStatus } from '@/lib/stages';
 import { Marked } from '@/components/marked';
@@ -31,17 +32,28 @@ const APPLIED_HERE = 'underline decoration-dotted underline-offset-2';
 const META =
   "mt-0.5 flex flex-wrap gap-x-1.5 text-[13px] text-muted-foreground [&>span+span]:before:mr-1.5 [&>span+span]:before:content-['·']";
 
-/** One of what's said after the company (salary, contract, work mode, where). */
-export type Fact = { key: string; text: string; className?: string };
+/** the AI's estimate of the pay: its color and sparkle, italic, so it isn't read as what the ad says */
+const ESTIMATE = 'text-brand italic';
+
+/** One of what's said after the company (salary, contract, work mode, where); `estimated`: the AI's guess. */
+export type Fact = { key: string; text: string; className?: string; estimated?: boolean };
 
 /**
  * "19 300–21 000 PLN / month · B2B · Remote · Warszawa": what the board said, as both tabs show it (the
  * first salary only). `remote`: the listing's own word, for a job whose ad said nothing of where it's done.
+ * `pay`: the verdict's, for a job whose board gives no salary: as the ad states it, else the AI's estimate.
  */
-export const detailFacts = (details: JobDetails | null | undefined, remote?: boolean | null): Fact[] => {
+export const detailFacts = (
+  details: JobDetails | null | undefined,
+  remote?: boolean | null,
+  pay?: Pay | null,
+): Fact[] => {
   const mode = workModeOf(details) ?? (remote == null ? undefined : remote ? 'remote' : null);
-  return [
-    { key: 'salary', text: details?.salary?.split('; ')[0] },
+  const salary = details?.salary?.split('; ')[0];
+  const facts: (Omit<Fact, 'text'> & { text: string | undefined })[] = [
+    salary || !pay
+      ? { key: 'salary', text: salary }
+      : { key: 'salary', text: monthlyPay(pay, { short: true }), estimated: !pay.stated },
     { key: 'contract', text: details?.contract },
     {
       key: 'mode',
@@ -49,7 +61,8 @@ export const detailFacts = (details: JobDetails | null | undefined, remote?: boo
       className: mode === 'remote' ? 'text-success' : undefined,
     },
     { key: 'location', text: details?.location },
-  ].filter((fact): fact is Fact => Boolean(fact.text));
+  ];
+  return facts.filter((fact): fact is Fact => Boolean(fact.text));
 };
 
 type Verdict = {
@@ -283,11 +296,17 @@ export function JobRow({
               </CompanyHover>
             </span>
           )}
-          {facts.map((fact) => (
-            <span key={fact.key} className={fact.className}>
-              {fact.text}
-            </span>
-          ))}
+          {facts.map((fact) =>
+            fact.estimated ? (
+              <Hint key={fact.key} wrap text={ESTIMATED_PAY} className={cn(ESTIMATE, fact.className)}>
+                <SparklesIcon aria-hidden /> {fact.text}
+              </Hint>
+            ) : (
+              <span key={fact.key} className={fact.className}>
+                {fact.text}
+              </span>
+            ),
+          )}
         </div>
         {verdict?.summary && (
           <div className="mt-1 text-xs text-brand">

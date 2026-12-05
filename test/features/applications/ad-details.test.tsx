@@ -2,7 +2,8 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { AdDetails } from '@/features/applications/ad-details';
-import { render } from '@/test/render';
+import { ESTIMATED_PAY } from '@/lib/shared/format';
+import { hintOf, render } from '@/test/render';
 
 afterEach(cleanup);
 
@@ -33,4 +34,17 @@ it('shows the tech stack as a row of its own: each level in words, and as dots o
 it('no skills read (or none named): no row', () => {
   render(<AdDetails details={{ salary: 'x', skills: [] }} />);
   expect(screen.queryByText('Tech stack')).toBeNull();
+});
+
+it('no salary from the board: the pay the AI read from the ad, or its estimate, marked as one', () => {
+  render(<AdDetails details={{}} pay={{ min: 20_000, max: 25_000, stated: true }} />);
+  expect(screen.getByText('20–25k PLN / month')).toBeTruthy();
+  cleanup();
+  render(<AdDetails details={{}} pay={{ min: 18_000, max: 24_000, stated: false }} />);
+  const estimate = screen.getByText('~18–24k PLN / month (estimated)', { exact: false });
+  expect(hintOf(estimate)).toBe(ESTIMATED_PAY);
+  cleanup();
+  render(<AdDetails details={{ salary: '30 000 PLN / month' }} pay={{ min: 18_000, max: 24_000, stated: false }} />);
+  expect(screen.getByText('30 000 PLN / month')).toBeTruthy(); // the board's wins
+  expect(screen.queryByText(/estimated/)).toBeNull();
 });

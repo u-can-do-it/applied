@@ -274,6 +274,7 @@ describeDb('applications', () => {
       checks: [{ item: 'Figma', met: true }],
       hadDescription: true,
       bodyLeasing: true,
+      salary: null, // the AI gave none
     });
     expect((await listApplications())[0].bodyLeasing).toBe(true); // the application's own call follows the check
     await setRentADev(jobId, false); // yours, by hand: until the next check

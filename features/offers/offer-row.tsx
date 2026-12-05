@@ -88,7 +88,7 @@ export function OfferRow({
             stage: app.stage,
             outcome: app.outcome,
           }))}
-          facts={detailFacts(job.details, job.remote)}
+          facts={detailFacts(job.details, job.remote, job.ai?.salary)}
           verdict={job.ai}
           matching={job.matching}
           rentADev={Boolean(job.ai?.bodyLeasing)}

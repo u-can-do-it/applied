@@ -23,9 +23,25 @@ export function duration(ms: number) {
 /** "22.5k" PLN, or the amount itself under a thousand */
 const thousands = (pln: number) => (pln >= 1000 ? `${Math.round(pln / 100) / 10}k` : String(pln));
 
-/** A monthly pay: "20–25k PLN / month", "~20–25k PLN / month (estimated)" when the AI estimated it. */
-export function monthlyPay(salary: { min: number; max: number; stated: boolean }) {
+/** A job's monthly pay in PLN, as the AI read it with its verdict: stated by the offer, or (stated false) its estimate. */
+export type Pay = { min: number; max: number; stated: boolean };
+
+/** A verdict's salary columns as a pay; null when it has none (judged before the AI was asked). */
+export const payOf = (row: { salaryMin: number | null; salaryMax: number | null; salaryStated: boolean | null }) =>
+  row.salaryMin !== null && row.salaryMax !== null
+    ? { min: row.salaryMin, max: row.salaryMax, stated: row.salaryStated ?? false }
+    : null;
+
+/**
+ * A monthly pay: "20–25k PLN / month", "~20–25k PLN / month (estimated)" when the AI estimated it; `short`
+ * (a list's row): "~20–25k PLN / month (est.)".
+ */
+export function monthlyPay(salary: Pay, { short = false } = {}) {
   const [low, high] = [thousands(salary.min), thousands(salary.max)];
   const range = low === high ? high : `${low.replace(/k$/, '')}–${high}`;
-  return salary.stated ? `${range} PLN / month` : `~${range} PLN / month (estimated)`;
+  if (salary.stated) return `${range} PLN / month`;
+  return `~${range} PLN / month (${short ? 'est.' : 'estimated'})`;
 }
+
+/** What the estimate's hint says. */
+export const ESTIMATED_PAY = 'The AI’s estimate: the ad states no salary.';

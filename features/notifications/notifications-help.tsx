@@ -33,8 +33,8 @@ export function NotificationsHelp() {
         <strong>Minimum fit and salary:</strong> with the AI filter, a match under either is only counted, not listed.
         The AI reads the monthly pay in PLN with every check: as the ad or the board states it (hourly, daily or yearly
         rates and other currencies converted), or its own estimate from the role, seniority, stack and place when
-        neither states one. The top of the range has to reach the minimum; Telegram shows the pay, an estimate marked
-        as one. Offers checked before the AI was asked about pay aren’t held back.
+        neither states one. The top of the range has to reach the minimum; Telegram shows the pay, an estimate marked as
+        one. Offers checked before the AI was asked about pay aren’t held back.
       </p>
     </>
   );

@@ -1,4 +1,5 @@
 import type { Queued } from '../db/repos/notify-queue';
+import type { Pay } from '../shared/format';
 
 // What a notification channel (Telegram, push) gets and answers. lib/channels/index.ts lists them.
 
@@ -8,7 +9,7 @@ export type Outgoing = Queued & {
     score: number;
     summary: string | null;
     /** the monthly pay in PLN, as stated or (stated false) estimated; null: not known */
-    salary?: { min: number; max: number; stated: boolean } | null;
+    salary?: Pay | null;
   };
 };
 

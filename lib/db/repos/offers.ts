@@ -193,6 +193,10 @@ const verdictColumns = {
   checks: aiVerdicts.checks,
   hadDescription: aiVerdicts.hadDescription,
   bodyLeasing: aiVerdicts.bodyLeasing,
+  // not ai-verdicts.ts salaryColumns: that module imports this one
+  salaryMin: aiVerdicts.salaryMin,
+  salaryMax: aiVerdicts.salaryMax,
+  salaryStated: aiVerdicts.salaryStated,
 };
 
 /**

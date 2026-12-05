@@ -1,7 +1,9 @@
+import { SparklesIcon } from 'lucide-react';
 import type { Application } from '@/lib/applications';
 import { SKILL_LEVELS, skillLevelText, workModeText, type Skill } from '@/lib/ads/details';
 import { formatDay } from '@/lib/dates';
 import { cn } from '@/lib/shared/cn';
+import { ESTIMATED_PAY, monthlyPay, type Pay } from '@/lib/shared/format';
 import type { Find } from '@/lib/shared/search';
 import { Marked } from '@/components/marked';
 import { Hint } from '@/components/hint';
@@ -11,7 +13,7 @@ import { Hint } from '@/components/hint';
  * first four always show ("not given" when the ad doesn't say: Edit can fill them in); the dates and
  * the skills only when there are any. `find`: the list's search, its words marked.
  */
-export function AdDetails({ details, find }: { details: Application['details']; find?: Find }) {
+export function AdDetails({ details, pay, find }: { details: Application['details']; pay?: Pay | null; find?: Find }) {
   const rows: [string, string | undefined, 'always'?][] = [
     ['Salary', details?.salary, 'always'],
     ['Contract', details?.contract, 'always'],
@@ -29,7 +31,9 @@ export function AdDetails({ details, find }: { details: Application['details']; 
             <dt className={labelClass}>{label}</dt>
             {/* one line per contract type: "14 000–18 000 PLN / month (B2B)" */}
             <dd className="mt-0.5 ml-0 text-sm">
-              {value ? (
+              {!value && label === 'Salary' && pay ? (
+                <VerdictPay pay={pay} />
+              ) : value ? (
                 value.split('; ').map((line, i) => (
                   <span key={i} className="block">
                     <Marked text={line} marks={find?.(line)} />
@@ -43,6 +47,16 @@ export function AdDetails({ details, find }: { details: Application['details']; 
         ))}
       {details?.skills?.length ? <TechStack skills={details.skills} find={find} /> : null}
     </dl>
+  );
+}
+
+/** The pay the AI read from the ad's text (the board gives none), or its estimate, marked as one. */
+function VerdictPay({ pay }: { pay: Pay }) {
+  if (pay.stated) return <span>{monthlyPay(pay)}</span>;
+  return (
+    <Hint wrap text={ESTIMATED_PAY} className="text-brand italic">
+      <SparklesIcon aria-hidden /> {monthlyPay(pay)}
+    </Hint>
   );
 }
 

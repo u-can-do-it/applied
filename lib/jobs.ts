@@ -13,6 +13,7 @@ import { first } from './db/rows';
 import { env } from './env';
 import type { AiVerdictRow } from './db/schema';
 import type { ScoredTier } from './shared/fit';
+import { payOf, type Pay } from './shared/format';
 import { rank, snippetOf, type Marks, type Snippet } from './shared/search';
 import { appZone } from './time-zone';
 import type { Level } from './shared/seniority';
@@ -41,7 +42,9 @@ export type ListedJob = offersRepo.Job & {
   marks?: Marks;
   snippet?: Snippet;
   matching?: boolean;
-  ai?: Pick<AiVerdictRow, 'match' | 'score' | 'summary' | 'checks' | 'hadDescription' | 'bodyLeasing'>;
+  ai?: Pick<AiVerdictRow, 'match' | 'score' | 'summary' | 'checks' | 'hadDescription' | 'bodyLeasing'> & {
+    salary?: Pay | null;
+  };
   details?: JobDetails;
   repostOf?: repostsRepo.RepostOf;
 };
@@ -183,13 +186,15 @@ async function matchingSince(): Promise<string | null> {
   });
 }
 
-type Verdict = NonNullable<ListedJob['ai']>;
+type Verdict = Omit<NonNullable<ListedJob['ai']>, 'salary'> &
+  Pick<AiVerdictRow, 'salaryMin' | 'salaryMax' | 'salaryStated'>;
 type Nullable<T> = { [K in keyof T]: T[K] | null };
 /** A row's verdict fields as `ai`; a job not judged (a left join's nulls, or none asked for) has none. */
 function withVerdict<Row extends Omit<ListedJob, 'ai'>>(
   row: Row & Partial<Nullable<Verdict>>,
 ): Omit<Row, keyof Verdict> & Pick<ListedJob, 'ai'> {
-  const { match, score, summary, checks, hadDescription, bodyLeasing, ...job } = row;
+  const { match, score, summary, checks, hadDescription, bodyLeasing, salaryMin, salaryMax, salaryStated, ...job } =
+    row;
   if (match == null || score == null) return job;
   return {
     ...job,
@@ -200,6 +205,7 @@ function withVerdict<Row extends Omit<ListedJob, 'ai'>>(
       checks: checks ?? [],
       hadDescription: Boolean(hadDescription),
       bodyLeasing: bodyLeasing ?? null,
+      salary: payOf({ salaryMin: salaryMin ?? null, salaryMax: salaryMax ?? null, salaryStated: salaryStated ?? null }),
     },
   };
 }

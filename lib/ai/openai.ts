@@ -1,6 +1,7 @@
 import 'server-only';
 import { OPENAI_TIMEOUT_MS } from '../budgets';
 import { env } from '../env';
+import type { Pay } from '../shared/format';
 
 // Chat Completions with a strict JSON schema, so every answer parses. Plain fetch, no SDK.
 // Two jobs, each with its own model / reasoning effort:
@@ -19,7 +20,7 @@ export type OfferForAi = {
 };
 export type Check = { item: string; met: boolean };
 /** The monthly pay in PLN: as the offer states it (`stated`), else the AI's estimate. */
-export type Salary = { stated: boolean; min: number; max: number };
+export type Salary = Pay;
 export type Assessment = {
   n: number;
   match: boolean;

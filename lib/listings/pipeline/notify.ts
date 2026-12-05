@@ -8,6 +8,7 @@ import * as settingsRepo from '../../db/repos/scrape-settings';
 import * as stateRepo from '../../db/repos/scrape-state';
 import { log } from '../../log';
 import { message } from '../../shared/errors';
+import { payOf } from '../../shared/format';
 import { aiProfile } from './ai-filter';
 import { offerKey } from './model';
 
@@ -19,11 +20,6 @@ type QueuedAt = queueRepo.QueuedAt;
  */
 export const paysEnough = (verdict: Verdict, minSalary: number) =>
   !minSalary || verdict.salaryMax === null || verdict.salaryMax >= minSalary;
-
-const salaryOf = (verdict: Verdict) =>
-  verdict.salaryMin !== null && verdict.salaryMax !== null
-    ? { min: verdict.salaryMin, max: verdict.salaryMax, stated: verdict.salaryStated ?? false }
-    : null;
 
 // Step 7, notify: what waits in the queue goes to every notification channel (Telegram, push;
 // lib/channels), the AI's matches listed. Also called on its own: "Send now" in Settings and /send
@@ -92,7 +88,7 @@ export async function notify(opts: { manual?: boolean; deadline?: number } = {})
     else if (!verdict) unchecked.push(row);
     // a match under the notifications' minimum fit or salary is counted with the others, not listed
     else if (verdict.match && verdict.score >= settings.notifyMinFit && paysEnough(verdict, settings.notifyMinSalary))
-      matched.push({ ...row, verdict: { score: verdict.score, summary: verdict.summary, salary: salaryOf(verdict) } });
+      matched.push({ ...row, verdict: { score: verdict.score, summary: verdict.summary, salary: payOf(verdict) } });
     else unmatched.push(row);
   }
   const delivery = await deliver(channels, {

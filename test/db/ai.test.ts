@@ -123,6 +123,7 @@ describeDb('AI profiles', () => {
       checks: [{ item: 'React', met: true }],
       hadDescription: false,
       bodyLeasing: false,
+      salary: null, // none asked for
     });
     expect(await fitOf(unjudged)).toBeNull();
     await saveProfile({ name: 'Other', prompt: 'Vue', file: 'keep' }); // another profile is the active one now
@@ -187,6 +188,26 @@ describeDb('AI verdicts and runs', () => {
     expect((await atLeast(90)).archivedCount).toBe(0);
     expect((await atLeast(0)).archivedCount).toBe(1);
     await restore(second);
+  });
+
+  it('the list and the window carry the pay the AI read, stated or estimated; none for a verdict from before', async () => {
+    const id = await saveProfile({ name: 'P', prompt: 'React', file: 'keep' });
+    const profile = { id, version: 1 };
+    const [first, second] = await threeJobs();
+    await verdictsRepo.save([
+      { ...verdict(profile, first, true), salaryMin: 18_000, salaryMax: 24_000, salaryStated: false },
+      verdict(profile, second, true),
+    ]);
+    const { jobs } = await getJobs({
+      q: '',
+      src: '',
+      page: 0,
+      verdictsOf: { profileId: id, version: 1, usable: true },
+    });
+    const pay = new Map(jobs.map((job) => [job.jobId, job.ai?.salary]));
+    expect(pay.get(first)).toEqual({ min: 18_000, max: 24_000, stated: false });
+    expect(pay.get(second)).toBeNull();
+    expect((await fitOf(first))?.salary).toEqual({ min: 18_000, max: 24_000, stated: false });
   });
 
   it("counts each day's good and fair fits, the ones your criteria allow, as the list shows them", async () => {

@@ -175,7 +175,7 @@ export async function assessOne(
   await verdictsRepo.save([
     { profileId: profile.id, version: profile.version, jobId, ...fit, ...salaryColumns(assessment.salary) },
   ]);
-  return fit;
+  return { ...fit, salary: assessment.salary };
 }
 
 // ---- new offers, before Telegram --------------------------------------------------------

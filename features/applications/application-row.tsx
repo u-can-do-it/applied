@@ -63,7 +63,7 @@ export function ApplicationRow({
       company={company}
       onCompany={company && onCompany ? () => onCompany(company) : undefined}
       companyApplied={companyApplied}
-      facts={detailFacts(app.details)}
+      facts={detailFacts(app.details, undefined, app.fit?.salary)}
       verdict={app.fit}
       rentADev={Boolean(isRentADev(app))}
       repost={app.repostOf && <RepostBadge of={app.repostOf} labels={labels} tz={tz} />}

@@ -168,7 +168,7 @@ export function OfferSheet({
             </div>
           )
         )}
-        <AdDetails details={data?.details ?? null} find={findMore} />
+        <AdDetails details={data?.details ?? null} pay={shown.fit?.salary} find={findMore} />
         {editing && data ? (
           <AdEditor
             ref={adEditor}

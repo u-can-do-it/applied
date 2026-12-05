@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { ESTIMATED_PAY } from '@/lib/shared/format';
 import { outcomeLabel } from '@/lib/stages';
 import {
   appliedCount,
@@ -161,6 +162,22 @@ it('the details line: salary (the first), contract, work mode, where; else the l
   expect(texts(detailFacts(undefined, true))).toEqual(['Remote']);
   expect(texts(detailFacts(undefined, false))).toEqual(['Office / hybrid']);
   expect(texts(detailFacts(null))).toEqual([]);
+});
+
+it('the pay the AI read when the board gives none: as the ad states it, or its estimate, marked; the board’s comes first', () => {
+  const stated = { min: 20_000, max: 25_000, stated: true };
+  const estimate = { min: 18_000, max: 24_000, stated: false };
+  expect(detailFacts({ contract: 'B2B' }, null, stated).slice(0, 1)).toEqual([
+    { key: 'salary', text: '20–25k PLN / month', estimated: false },
+  ]);
+  expect(detailFacts({ salary: '30 000 PLN / month' }, null, estimate)[0].text).toBe('30 000 PLN / month');
+  expect(detailFacts(null, null, null)).toEqual([]);
+  const facts = detailFacts(null, null, estimate);
+  expect(facts).toEqual([{ key: 'salary', text: '~18–24k PLN / month (est.)', estimated: true }]);
+  row({ facts });
+  const shown = screen.getByText('~18–24k PLN / month (est.)', { exact: false });
+  expect(shown.className).toContain('italic');
+  expect(hintOf(shown)).toBe(ESTIMATED_PAY);
 });
 
 const SUBMITTED = { stage: 'submitted', outcome: 'pending' } as const;

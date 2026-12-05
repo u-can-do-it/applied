@@ -1,11 +1,12 @@
 import 'server-only';
 import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { SavedDetails } from '../../applications';
+import { payOf } from '../../shared/format';
 import type { OutcomeId, StageId } from '../../stages';
 import { db } from '../client';
 import { first } from '../rows';
 import { aiVerdicts, applications, offersUnique, type ApplicationRow, type NewApplicationRow } from '../schema';
-import type { Fit } from './ai-verdicts';
+import { salaryColumns, type Fit } from './ai-verdicts';
 import type { RepostOf } from './reposts';
 
 // Jobs you applied to: one row per job (its id in dup_key), with a snapshot of the ad.
@@ -51,6 +52,7 @@ export async function list(judgedBy?: { id: string; version: number }): Promise<
       checks: aiVerdicts.checks,
       hadDescription: aiVerdicts.hadDescription,
       verdictBodyLeasing: aiVerdicts.bodyLeasing,
+      ...salaryColumns,
     })
     .from(applications)
     .leftJoin(
@@ -63,20 +65,24 @@ export async function list(judgedBy?: { id: string; version: number }): Promise<
     )
     .orderBy(desc(applications.appliedAt));
   // a job it hasn't judged: the left join's nulls
-  return rows.map(({ match, score, summary, checks, hadDescription, verdictBodyLeasing, ...app }) => ({
-    ...app,
-    fit:
-      match === null || score === null
-        ? null
-        : {
-            match,
-            score,
-            summary,
-            checks: checks ?? [],
-            hadDescription: Boolean(hadDescription),
-            bodyLeasing: verdictBodyLeasing,
-          },
-  }));
+  return rows.map(({ match, score, summary, checks, hadDescription, verdictBodyLeasing, ...rest }) => {
+    const { salaryMin, salaryMax, salaryStated, ...app } = rest;
+    return {
+      ...app,
+      fit:
+        match === null || score === null
+          ? null
+          : {
+              match,
+              score,
+              summary,
+              checks: checks ?? [],
+              hadDescription: Boolean(hadDescription),
+              bodyLeasing: verdictBodyLeasing,
+              salary: payOf({ salaryMin, salaryMax, salaryStated }),
+            },
+    };
+  });
 }
 
 export async function get(jobId: string): Promise<ApplicationWithContent | null> {

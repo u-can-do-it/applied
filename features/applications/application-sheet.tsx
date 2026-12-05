@@ -290,7 +290,7 @@ export function ApplicationSheet({
             onStale={() => onNoteStale(jobId)}
             find={find}
           />
-          <AdDetails details={app.details} find={findMore} />
+          <AdDetails details={app.details} pay={app.fit?.salary} find={findMore} />
           <AdText ad={app} loadError={loaded.error ? message(loaded.error) : null} find={findMore} />
         </JobSheetBody>
 

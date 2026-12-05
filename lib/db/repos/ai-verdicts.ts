@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, count, desc, eq, exists, gte, inArray, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../client';
+import { payOf, type Pay } from '../../shared/format';
 import { first } from '../rows';
 import { aiVerdicts, offerDetails, offersUnique, type AiVerdictRow } from '../schema';
 import { inRange, type Job } from './offers';
@@ -16,7 +17,17 @@ export type Verdict = Pick<AiVerdictRow, 'match' | 'score' | 'summary' | 'salary
  * A verdict with its reasons: the requirement checklist, and whether the ad text was there; and
  * whether it's a software house's / body leasing firm's job.
  */
-export type Fit = Pick<AiVerdictRow, 'match' | 'score' | 'summary' | 'checks' | 'hadDescription' | 'bodyLeasing'>;
+export type Fit = Pick<AiVerdictRow, 'match' | 'score' | 'summary' | 'checks' | 'hadDescription' | 'bodyLeasing'> & {
+  /** the monthly pay, stated or estimated; null or missing: judged before the AI was asked */
+  salary?: Pay | null;
+};
+
+/** A verdict's monthly pay (lib/shared/format.ts payOf reads them). */
+export const salaryColumns = {
+  salaryMin: aiVerdicts.salaryMin,
+  salaryMax: aiVerdicts.salaryMax,
+  salaryStated: aiVerdicts.salaryStated,
+};
 
 /** The verdicts this profile version has for these jobs, by job id. */
 export async function forJobs(profile: ProfileVersion, jobIds: string[]): Promise<Map<string, Verdict>> {
@@ -27,9 +38,7 @@ export async function forJobs(profile: ProfileVersion, jobIds: string[]): Promis
       match: aiVerdicts.match,
       score: aiVerdicts.score,
       summary: aiVerdicts.summary,
-      salaryMin: aiVerdicts.salaryMin,
-      salaryMax: aiVerdicts.salaryMax,
-      salaryStated: aiVerdicts.salaryStated,
+      ...salaryColumns,
     })
     .from(aiVerdicts)
     .where(
@@ -52,12 +61,16 @@ export async function ofJob(profile: ProfileVersion, jobId: string): Promise<Fit
       checks: aiVerdicts.checks,
       hadDescription: aiVerdicts.hadDescription,
       bodyLeasing: aiVerdicts.bodyLeasing,
+      ...salaryColumns,
     })
     .from(aiVerdicts)
     .where(
       and(eq(aiVerdicts.profileId, profile.id), eq(aiVerdicts.version, profile.version), eq(aiVerdicts.jobId, jobId)),
     );
-  return first(rows);
+  const row = first(rows);
+  if (!row) return null;
+  const { salaryMin, salaryMax, salaryStated, ...fit } = row;
+  return { ...fit, salary: payOf({ salaryMin, salaryMax, salaryStated }) };
 }
 
 type SalaryColumns = 'salaryMin' | 'salaryMax' | 'salaryStated';
