@@ -4,6 +4,7 @@ import type { DateFilter } from './dates';
 import { adsWords, type JobDetails } from './ads/details';
 import * as detailsRepo from './db/repos/offer-details';
 import * as offersRepo from './db/repos/offers';
+import { jobsPaying } from './db/repos/offer-pay';
 import * as repostsRepo from './db/repos/reposts';
 import * as searchRepo from './db/repos/offer-search';
 import * as runsRepo from './db/repos/scrape-runs';
@@ -54,6 +55,8 @@ export const PAGE_SIZE = 50;
 type Query = { q: string; src: string; page: number } & DateFilter & {
     /** only the jobs of these levels (?level=, lib/shared/seniority.ts); none: any */
     levels?: readonly Level[];
+    /** only the jobs that pay at least this, PLN a month (?salary=, lib/shared/salary.ts); 0 or none: any */
+    minSalary?: number;
     /** the search reads everything: your note and the ads (the text, salary, contract, skills…) too (?in=all) */
     everything?: boolean;
     /** only the jobs the latest scrape run that brought new jobs brought (?new=1) */
@@ -96,12 +99,15 @@ export async function getJobs(opts: Query): Promise<JobPage> {
   const [zone, latest] = await Promise.all([appZone(), runsRepo.latestWithNewJobs()]);
   if (opts.latest && !latest)
     return { byMatch: false, jobs: [], total: 0, newCount: 0, archivedCount: 0, hiddenCount: 0, latest };
-  const narrowed = {
+  const asked = {
     src: opts.src,
     levels: opts.levels,
     ...zone.resolveRange(opts),
     ...(opts.latest && latest ? { newIn: latest } : {}),
   };
+  const narrowed = opts.minSalary
+    ? { ...asked, only: await jobsPaying(asked, opts.minSalary, opts.ai ?? opts.verdictsOf) }
+    : asked;
   // a search: the jobs the rest of the filter leaves, ranked here (lib/shared/search.ts), the list
   // then only those, in that order
   const searched = opts.q ? await (opts.everything ? searchableAll(narrowed) : searchRepo.searchable(narrowed)) : [];

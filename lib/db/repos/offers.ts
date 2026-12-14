@@ -30,7 +30,8 @@ export type RunWindow = { startedAt: string; finishedAt: string };
  * (`newIn`), the archived jobs instead of the others (`archived`), and only the jobs a search found
  * (`ranked`: their ids, best match first, the order the list then has, unless `byDate`: newest first);
  * `byFit`: by day, each day's best fit first, when the list has the verdicts; `levels`: only the jobs of
- * these levels (lib/shared/seniority.ts; none: any).
+ * these levels (lib/shared/seniority.ts; none: any); `only`: only these jobs, by id (the ones that pay
+ * enough, lib/db/repos/offer-pay.ts).
  */
 export type JobFilter = {
   ranked?: string[];
@@ -38,6 +39,7 @@ export type JobFilter = {
   byFit?: boolean;
   src: string;
   levels?: readonly Level[];
+  only?: string[];
   gte?: string;
   lt?: string;
   newIn?: RunWindow;
@@ -142,6 +144,10 @@ export function matching(filter: JobFilter): SQL | undefined {
   return and(
     filter.src ? arrayContains(offersUnique.boards, [filter.src]) : undefined,
     ofLevels(filter.levels),
+    // one parameter however many there are
+    filter.only
+      ? sql`${offersUnique.jobId} in (select jsonb_array_elements_text(${JSON.stringify(filter.only)}::jsonb))`
+      : undefined,
     filter.ranked ? sql`${placeIn(filter.ranked)} is not null` : undefined,
     inRange(filter),
     filter.newIn ? firstSeenIn(filter.newIn) : undefined,
@@ -171,8 +177,8 @@ const counts = (filter: JobFilter, latest: RunWindow | null, hidden?: SQL) => {
 };
 
 /** A profile version: whose verdicts the list shows. */
-type JudgedBy = { profileId: string; version: number };
-const judgedBy = (by: JudgedBy) =>
+export type JudgedBy = { profileId: string; version: number };
+export const judgedBy = (by: JudgedBy) =>
   and(
     eq(aiVerdicts.jobId, offersUnique.jobId),
     eq(aiVerdicts.profileId, by.profileId),

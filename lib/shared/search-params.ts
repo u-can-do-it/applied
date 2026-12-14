@@ -2,6 +2,7 @@
 import { BOARD_RE } from '../boards/links';
 import { validDay } from '../dates';
 import { FIT_RANGE } from './fit';
+import { parseMinSalary } from './salary';
 import { parseLevels } from './seniority';
 
 // relative presets live in the URL as ?days=N, so a bookmarked "7 days" stays relative
@@ -44,7 +45,7 @@ export function orderOf(order: string | null, searching: boolean) {
 }
 
 export type FilterKey =
-  'q' | 'src' | 'level' | 'in' | 'days' | 'from' | 'to' | 'page' | 'fit' | 'new' | 'archived' | 'order';
+  'q' | 'src' | 'level' | 'salary' | 'in' | 'days' | 'from' | 'to' | 'page' | 'fit' | 'new' | 'archived' | 'order';
 type Changes = Partial<Record<FilterKey, string | number | null | undefined>>;
 
 // Builds a link from the current query, changing only the given keys
@@ -82,6 +83,8 @@ export function parseOfferQuery(params: Params) {
     src: BOARD_RE.test(src) ? src : '', // an unknown board just finds nothing
     // the job's level (lib/shared/seniority.ts), one or more: ?level=mid,senior
     levels: parseLevels(one(params.level)),
+    // what the job pays at least, PLN a month (lib/shared/salary.ts): ?salary=20000; 0: any
+    minSalary: parseMinSalary(one(params.salary)),
     page: Math.max(0, Math.floor(Number(one(params.page)) || 0)),
     days: preset,
     // a preset wins over a date range

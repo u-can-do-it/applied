@@ -53,9 +53,9 @@ export function LevelChips({
 }
 
 /** The same row before the URL is known (the offers' static shell): nothing lit. */
-export function LevelChipsFallback({ className }: { className?: string }) {
+export function LevelChipsFallback() {
   return (
-    <div className={cn(CHIPS, 'items-center', className)} aria-hidden="true">
+    <div className={cn(CHIPS, 'items-center')} aria-hidden="true">
       {LEVEL_LABEL}
       {['Any', ...LEVEL_OPTIONS.map((option) => option.label)].map((label) => (
         <span key={label} className={CHIP}>

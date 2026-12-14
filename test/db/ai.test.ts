@@ -210,6 +210,51 @@ describeDb('AI verdicts and runs', () => {
     expect((await fitOf(first))?.salary).toEqual({ min: 18_000, max: 24_000, stated: false });
   });
 
+  it('lists the jobs that pay at least a minimum: the board’s salary first, else the AI’s; not those not known', async () => {
+    const id = await saveProfile({ name: 'P', prompt: 'React', file: 'keep' });
+    const profile = { id, version: 1 };
+    await threeJobs();
+    await offersRepo.ingest([job('justjoin', '4', 'Go Developer', 'Delta')]); // nothing known of its pay
+    const jobOf = async (offerId: string) =>
+      (await offersRepo.findOffer({ src: 'justjoin', id: offerId, urls: [] }))?.jobKey ?? '';
+    const pay = { salaryMin: 18_000, salaryMax: 24_000, salaryStated: false };
+    await verdictsRepo.save([
+      { ...verdict(profile, await jobOf('1'), true), ...pay }, // the AI's estimate: 24 000
+      { ...verdict(profile, await jobOf('2'), true), ...pay }, // …but its board says 20 000
+    ]);
+    const details = (offerId: string, salary: string) => ({
+      src: 'justjoin',
+      id: offerId,
+      status: 'ok' as const,
+      description: 'The ad',
+      details: { salary },
+    });
+    await detailsRepo.save([details('2', '15 000–20 000 PLN / month'), details('3', '100–140 PLN / hour (B2B)')]); // 23 520
+
+    const ai = { profileId: id, version: 1 };
+    const list = async (minSalary: number, extra: Partial<Parameters<typeof getJobs>[0]> = {}) => {
+      const page = await getJobs({
+        q: '',
+        src: '',
+        page: 0,
+        minSalary,
+        verdictsOf: { ...ai, usable: true },
+        ...extra,
+      });
+      expect(page.total).toBe(page.jobs.length);
+      return page.jobs.map((row) => row.id).sort();
+    };
+    expect(await list(0)).toEqual(['1', '2', '3', '4']);
+    expect(await list(20_000)).toEqual(['1', '2', '3']);
+    expect(await list(23_500)).toEqual(['1', '3']);
+    expect(await list(24_000)).toEqual(['1']);
+    expect(await list(24_001)).toEqual([]);
+    // with a search, with the matches only, and without a profile (the boards' salaries alone)
+    expect(await list(20_000, { q: 'vue' })).toEqual(['2']);
+    expect(await list(20_000, { ai: { ...ai, rejected: false } })).toEqual(['1', '2']);
+    expect(await list(20_000, { verdictsOf: undefined })).toEqual(['2', '3']);
+  });
+
   it("counts each day's good and fair fits, the ones your criteria allow, as the list shows them", async () => {
     const id = await saveProfile({ name: 'P', prompt: 'React', file: 'keep' });
     const profile = { id, version: 1 };

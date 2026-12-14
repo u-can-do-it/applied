@@ -150,9 +150,24 @@ it('the levels from ?level=; a chip is a new history entry, Any takes ?level= aw
   expect(result.current.levels).toEqual([]);
 });
 
-it("a company's search drops the levels with the other filters", () => {
-  window.history.replaceState(null, '', '/applied?status=rejected&level=senior');
+it('the least salary from ?salary=; setting it is a new history entry, 0 takes it away, keeping the rest', () => {
+  window.history.replaceState(null, '', '/applied?status=rejected&salary=20000');
+  const { result } = renderHook(() => useAppliedQuery());
+  expect(result.current.minSalary).toBe(20_000);
+  const entries = window.history.length;
+  act(() => result.current.setMinSalary(25_000));
+  expect(window.location.search).toBe('?status=rejected&salary=25000');
+  expect(result.current.minSalary).toBe(25_000);
+  expect(window.history.length).toBe(entries + 1);
+  act(() => result.current.setMinSalary(0));
+  expect(window.location.search).toBe('?status=rejected');
+  expect(result.current.minSalary).toBe(0);
+});
+
+it("a company's search drops the levels and the salary with the other filters", () => {
+  window.history.replaceState(null, '', '/applied?status=rejected&level=senior&salary=20000');
   const { result } = renderHook(() => useAppliedQuery());
   act(() => result.current.searchAll('Acme'));
   expect(result.current.levels).toEqual([]);
+  expect(result.current.minSalary).toBe(0);
 });

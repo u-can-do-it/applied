@@ -4,12 +4,13 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Application } from '@/lib/applications';
 import { validDay } from '@/lib/dates';
+import { parseMinSalary } from '@/lib/shared/salary';
 import { parseLevels } from '@/lib/shared/seniority';
 import { useZone } from '@/components/time-zone';
 import { filterOf } from './status-filter';
 
-// The Applied tab's search, status filter, dates and job levels, kept in the URL (?q=, ?in=all: the search
-// reads everything, ?status=, ?from=, ?to=, ?level=mid,senior as on the offers): a
+// The Applied tab's search, status filter, dates, job levels and least salary, kept in the URL (?q=, ?in=all:
+// the search reads everything, ?status=, ?from=, ?to=, ?level=mid,senior and ?salary=20000 as on the offers): a
 // reload, a link or Back shows the same list. Written with the History API, which Next's router follows
 // (useSearchParams) without asking the server for the page again: the list is filtered here.
 
@@ -33,6 +34,10 @@ export function useAppliedQuery() {
   /** `next`: the ?level= a chip leads to (lib/shared/seniority.ts toggleLevel; null: any) */
   const setLevels = (next: string | null) => writeParams({ level: next }, { push: true });
 
+  const minSalary = parseMinSalary(params.get('salary'));
+  /** the least a job pays, PLN a month; 0: any */
+  const setMinSalary = (salary: number) => writeParams({ salary: salary ? String(salary) : null }, { push: true });
+
   const from = validDay(params.get('from'));
   const to = validDay(params.get('to'));
   const range = useMemo<AppliedRange | null>(() => {
@@ -54,9 +59,9 @@ export function useAppliedQuery() {
       push: true,
     });
 
-  /** a company's name as the search, the status filter, the dates and the levels dropped (one step Back takes back) */
+  /** a company's name as the search, the status filter, the dates, the levels and the salary dropped (one step Back takes back) */
   const searchAll = (text: string) => {
-    writeParams({ status: null, from: null, to: null, level: null }, { push: true });
+    writeParams({ status: null, from: null, to: null, level: null, salary: null }, { push: true });
     setSearch(text);
   };
 
@@ -72,6 +77,8 @@ export function useAppliedQuery() {
     setRange,
     levels,
     setLevels,
+    minSalary,
+    setMinSalary,
   };
 }
 
@@ -104,7 +111,7 @@ function useSearchText(fromUrl: string) {
   return [text, setText] as const;
 }
 
-type Param = 'q' | 'in' | 'status' | 'from' | 'to' | 'level';
+type Param = 'q' | 'in' | 'status' | 'from' | 'to' | 'level' | 'salary';
 
 /** Sets (or, empty, removes) parameters of the page's URL, keeping the others. */
 function writeParams(values: Partial<Record<Param, string | null>>, { push = false } = {}) {

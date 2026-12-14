@@ -19,6 +19,7 @@ describe('parseOfferQuery', () => {
       everything: false,
       src: 'justjoin',
       levels: [],
+      minSalary: 0,
       page: 2,
       days: '7',
       from: '',
@@ -34,6 +35,11 @@ describe('parseOfferQuery', () => {
   it('reads the levels, one or more: ?level=mid,senior', () => {
     expect(parseOfferQuery({ level: 'senior,mid' }).levels).toEqual(['mid', 'senior']);
     expect(parseOfferQuery({ level: 'none' }).levels).toEqual(['none']);
+  });
+
+  it('reads the least salary, whole PLN a month: ?salary=20000', () => {
+    expect(parseOfferQuery({ salary: '20000' }).minSalary).toBe(20_000);
+    expect(parseOfferQuery({ salary: '-5' }).minSalary).toBe(0);
   });
 
   it("orders a search's jobs newest first with ?order=new, and only a search's", () => {
@@ -68,12 +74,14 @@ describe('parseOfferQuery', () => {
         new: 'y',
         fit: 'yes',
         level: 'boss',
+        salary: 'a lot',
       }),
     ).toEqual({
       q: 'x'.repeat(200),
       everything: false,
       src: '',
       levels: [],
+      minSalary: 0,
       page: 0,
       days: '',
       from: '',

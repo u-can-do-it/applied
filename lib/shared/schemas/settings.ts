@@ -8,6 +8,7 @@ import {
   WEEKEND_INTERVALS,
   type ScrapeSettings,
 } from '../../listings/settings';
+import { MAX_SALARY } from '../salary';
 import { string } from './common';
 
 const isInterval = (minutes: number) => (INTERVALS as readonly number[]).includes(minutes);
@@ -34,8 +35,6 @@ const flag = (fallback: boolean) => z.catch(z.boolean(), fallback);
 const zoneOrNone = z.catch(z.string().check(z.refine(isTimeZone)), '');
 
 const defaults = DEFAULT_SETTINGS;
-/** the highest minimum monthly salary (PLN) Settings takes */
-export const MAX_SALARY = 1_000_000;
 /** The settings as stored (any shape, maybe from an older version): what's missing or wrong is the default. */
 export const storedSettingsSchema: z.ZodMiniType<ScrapeSettings> = z.catch(
   z.object({

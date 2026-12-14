@@ -4,12 +4,14 @@ import { use } from 'react';
 import { ArrowDownWideNarrowIcon, CalendarIcon, SearchIcon, SparklesIcon, TextSearchIcon, XIcon } from 'lucide-react';
 import { DateRangePicker, RANGE_PLACEHOLDER } from '@/components/date-range-picker';
 import { everythingChip, searchBox, searchInput, searchPlaceholder } from '@/components/search-field';
+import { SalaryFrom, SalaryFromFallback } from '@/components/salary-from';
 import { TimeZone } from '@/components/time-zone';
 import { CHIP, CHIP_LABEL, CHIPS, LevelChips, LevelChipsFallback } from '@/components/filter-chips';
 import { validDay } from '@/lib/dates';
 import { cn } from '@/lib/shared/cn';
 import type { BoardOption } from '@/lib/listings/board-filter';
 import { DAY_PRESETS, FITS, ORDERS, orderOf, withParams } from '@/lib/shared/search-params';
+import { parseMinSalary } from '@/lib/shared/salary';
 import { parseLevels } from '@/lib/shared/seniority';
 import { NavLink, useNav } from './nav';
 import { MinFit } from './min-fit';
@@ -42,18 +44,29 @@ function BoardChips({ query, path, boards }: { query: URLSearchParams; path: str
   );
 }
 
-/** The job's level (?level=mid,senior): any, or one or more of them. */
-function Levels({ query, path }: { query: URLSearchParams; path: string }) {
+const LEVEL_ROW = 'mb-2 flex flex-wrap items-center gap-x-4 gap-y-2';
+
+/**
+ * The job's level (?level=mid,senior): any, or one or more of them; then the least it pays a month
+ * (?salary=20000).
+ */
+function LevelAndSalary({ query, path }: { query: URLSearchParams; path: string }) {
+  const { navigate } = useNav();
   return (
-    <LevelChips
-      className="mb-2"
-      levels={parseLevels(query.get('level'))}
-      chip={({ label, on, level }) => (
-        <NavLink className={CHIP} aria-current={on ? 'true' : undefined} href={withParams(query, { level }, path)}>
-          {label}
-        </NavLink>
-      )}
-    />
+    <div className={LEVEL_ROW}>
+      <LevelChips
+        levels={parseLevels(query.get('level'))}
+        chip={({ label, on, level }) => (
+          <NavLink className={CHIP} aria-current={on ? 'true' : undefined} href={withParams(query, { level }, path)}>
+            {label}
+          </NavLink>
+        )}
+      />
+      <SalaryFrom
+        value={parseMinSalary(query.get('salary'))}
+        onCommit={(salary) => navigate(withParams(query, { salary: salary || null }, path))}
+      />
+    </div>
   );
 }
 
@@ -178,7 +191,7 @@ export function Controls({
     <>
       <SearchBox query={query} />
       <BoardChips query={query} path={path} boards={use(boards)} />
-      <Levels query={query} path={path} />
+      <LevelAndSalary query={query} path={path} />
       <TimeZone tz={use(tz)}>
         <DateFilter query={query} path={path} />
       </TimeZone>
@@ -206,7 +219,10 @@ export function ControlsFallback({ labels }: { labels: string[] }) {
           </span>
         ))}
       </div>
-      <LevelChipsFallback className="mb-2" />
+      <div className={LEVEL_ROW}>
+        <LevelChipsFallback />
+        <SalaryFromFallback />
+      </div>
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2" aria-hidden="true">
         <div className="flex flex-wrap gap-1.5">
           {DAY_PRESETS.map((preset) => (

@@ -9,11 +9,13 @@ import { cn } from '@/lib/shared/cn';
 import { companyKeyOf } from '@/lib/shared/company-key';
 import { adsWords } from '@/lib/ads/details';
 import { rank, snippetOf } from '@/lib/shared/search';
+import { reaches, topSalary } from '@/lib/shared/salary';
 import { levelOf } from '@/lib/shared/seniority';
 import { CHIP, LevelChips } from '@/components/filter-chips';
 import { DateRangePicker } from '@/components/date-range-picker';
 import { DAY_COUNT, DAY_HEADING, DAY_LIST, groupByDay } from '@/components/day-groups';
 import { ListSearch } from '@/components/list-search';
+import { SalaryFrom } from '@/components/salary-from';
 import { EverythingToggle, searchBox, searchInput, searchPlaceholder } from '@/components/search-field';
 import { TimeZone, useZone } from '@/components/time-zone';
 import { useRefreshWhile } from '@/components/use-refresh-while';
@@ -65,6 +67,8 @@ function List({ apps: fromServer, labels }: { apps: ListedApplication[]; labels:
     setRange,
     levels,
     setLevels,
+    minSalary,
+    setMinSalary,
   } = useAppliedQuery(); // in the URL
   const adTexts = useAdTexts(everything); // the list has none: loaded when the search reads everything
   const [open, setOpen] = useState<Application | null>(null); // the window shows this one
@@ -160,11 +164,16 @@ function List({ apps: fromServer, labels }: { apps: ListedApplication[]; labels:
       outcome: there.outcome,
     }));
 
-  // the ones you applied for in the dates, at the levels: the statistics count these, the list shows them
+  // the ones you applied for in the dates, at the levels, paying enough: the statistics count these, the list shows them
   const inRange = useMemo(
     () =>
-      apps.filter((app) => (!range || range.test(app)) && (!levels.length || levels.includes(levelOf(app.seniority)))),
-    [apps, range, levels],
+      apps.filter(
+        (app) =>
+          (!range || range.test(app)) &&
+          (!levels.length || levels.includes(levelOf(app.seniority))) &&
+          reaches(topSalary([app.details?.salary], app.fit?.salary), minSalary),
+      ),
+    [apps, range, levels, minSalary],
   );
 
   // the search is the offers' (lib/shared/search.ts), its words marked in the rows; the list stays by day.
@@ -245,6 +254,7 @@ function List({ apps: fromServer, labels }: { apps: ListedApplication[]; labels:
             </button>
           )}
         />
+        <SalaryFrom value={minSalary} onCommit={setMinSalary} />
       </div>
 
       <AppliedStats apps={inRange} filter={filter?.id ?? null} setFilter={setFilter} />
